@@ -1,5 +1,8 @@
 'use strict';
 const requestedStudy=new URLSearchParams(location.search).get('game');
+const mockTask=new URLSearchParams(location.search).get('mock');
+const taskMockEnabled=['task1','task2','task3','plan0'].includes(mockTask);
+const mockStepCounts={task1:7,task2:8,task3:4,plan0:20};
 const studyId=['mauricio','gemini'].includes(requestedStudy)?requestedStudy:'entrevista';
 const isGemini=studyId==='gemini';
 const isInterview=studyId==='entrevista';
@@ -14,17 +17,83 @@ const initialQuestion='Hola ChatGPT, eres experto en ajedrez, ¿podrías indicar
 let game=null,report=null,busy=false,selected='',threads=[],nextThread=1,chainSeen={},pendingChat=null,stepChats=[],nextStepChat=1;
 let state={cursor:0,view:'evaluate',filter:'all',step:0,secondary:null,line:null,practice:null};
 let returnLine=null,returnLearn=null;
+let taskMockStep=0;
 const label=(ply,san=game?.sans[ply-1])=>ply===0?'Posición inicial':`${Math.ceil(ply/2)}${ply%2?'.':'…'} ${es(san)}`;
 const focusPly=()=>state.practice?state.practice.base+1:state.line?state.line.focus:state.cursor;
 const currentRow=()=>report?.rows.find(r=>r.ply===focusPly());
 const score=s=>s.mate_white!==null?`Mate ${s.mate_white>0?'blancas':'negras'} · ${Math.abs(s.mate_white)}`:`${s.cp_white>=0?'+':''}${(s.cp_white/100).toFixed(2)}`;
 const loss=r=>r.loss_cp===null?r.kind:`${(r.loss_cp/100).toFixed(2)} peones`;
 const button=(title,attrs='')=>`<button type="button" class="small-button" ${attrs}>${title}</button>`;
+/* Muestra respuestas preparadas progresivamente, como en un chat. No se
+   presenta esta simulación como generación de un modelo de lenguaje. */
+async function typeTutorReply(root){
+ if(!root||root.dataset.typed==='true')return;
+ root.dataset.typed='true';root.setAttribute('aria-busy','true');
+ const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement?.closest('button,[aria-hidden="true"]')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
+ const nodes=[];while(walker.nextNode())if(walker.currentNode.textContent.trim())nodes.push(walker.currentNode);
+ for(const node of nodes){const text=node.textContent,words=text.match(/\S+\s*/g)||[];node.textContent='';for(const word of words){node.textContent+=word;await new Promise(resolve=>setTimeout(resolve,18));}}
+ root.removeAttribute('aria-busy');
+}
 function notice(text,error=false){$('notice').textContent=text;$('notice').classList.toggle('show',!!text);$('notice').classList.toggle('error',error);}
 async function api(path,data){const r=await fetch('/api/'+path+(path.startsWith('review/')?'?game='+studyId:''),{...(data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})});if(!r.ok){let body;try{body=await r.json();}catch{throw Error('No se pudo conectar con el servidor.');}throw Error(typeof body.detail==='string'?body.detail:'Revisa los datos de la consulta.');}return r.json();}
 function controls(){const learning=!!state.practice;const inLine=state.line;$('first').disabled=busy||!game||(!inLine&&!learning&&state.cursor===0);$('last').disabled=busy||!game||(!inLine&&!learning&&state.cursor===game.moves.length);$('prev').disabled=busy||!game||learning||(inLine?inLine.offset===0:state.cursor===0);$('next').disabled=busy||!game||learning||(inLine?inLine.offset===inLine.moves.length:state.cursor===game.moves.length);$('question').disabled=busy||!game||learning;$('ask-form').querySelector('.send').disabled=busy||!game||learning;document.querySelectorAll('[data-view]').forEach(b=>b.disabled=busy||!game);document.querySelectorAll('.step-ask-input,.step-ask-send').forEach(el=>el.disabled=busy);$('results').setAttribute('aria-busy',String(busy));}
 async function action(work,message='Consultando Stockfish…'){if(busy)return;const before=clone(state),oldLine=returnLine&&clone(returnLine),oldLearn=returnLearn&&clone(returnLearn);busy=true;notice(message);controls();try{await work();notice('');}catch(e){state=before;returnLine=oldLine;returnLearn=oldLearn;render();notice(e.message,true);}finally{busy=false;controls();}}
 async function ensureReport(){if(!report)report=await api('review/analyze',{});}
+const materialValue={p:1,n:3,b:3,r:5,q:9,k:0};
+function materialAt(ply){const totals={blancas:0,negras:0};for(const piece of Object.values(game.positions[ply].pieces)){const side=piece===piece.toUpperCase()?'blancas':'negras';totals[side]+=materialValue[piece.toLowerCase()]||0;}return totals;}
+function taskMockTurn(){
+ const row=report.rows.find(r=>r.ply===report.ranking[0].ply),ply=row.ply;
+ const start=Math.max(0,ply-4),end=Math.min(game.moves.length,ply+2);
+  const before=materialAt(ply-1),after=materialAt(ply);
+  const materialLeader=after.blancas===after.negras?'el material está igualado':after.blancas>after.negras?'blancas tienen más material':'negras tienen más material';
+ const rangeStart=label(start+1),rangeEnd=label(end);
+ const range={base:start,moves:game.moves.slice(start,end),name:`Tramo ${rangeStart}–${rangeEnd}`};
+ const played={base:ply-1,moves:row.played.pv,name:`Jugada real y respuesta del rival`};
+ const best={base:ply-1,moves:row.best.pv,name:`Alternativa de Stockfish`};
+ const move=label(ply),response=row.played.san?.[1]?es(row.played.san[1]):'la respuesta calculada';
+ const task1=[
+  {ply:start,q:'Quiero revisar el tramo donde sospecho que cometí un error. ¿Qué jugadas tomamos como inicio y final?',view:'evaluate',a:`Para esta demostración fijamos el tramo entre ${rangeStart} y ${rangeEnd}, alrededor de ${move}. La jugada sospechosa queda señalada; Evaluar permite comparar la decisión con la candidata del motor.`},
+  {ply:start,q:'Coloca el tablero al inicio y reproduce el tramo hasta la posición final.',view:'evaluate',a:`El tablero parte de ${rangeStart}. Reproduce las jugadas del tramo y compara la posición alcanzada con ${rangeEnd}. La lista de jugadas y la variante «${range.name}» están vinculadas al tablero.`,lines:[range]},
+   {ply:ply-1,q:'¿Cuál fue la jugada incorrecta? Compara material, seguridad del rey y amenazas.',view:'evaluate',a:`La jugada que se revisa es ${move}. Antes: material aproximado en puntos, blancas ${before.blancas} y negras ${before.negras}; después: blancas ${after.blancas} y negras ${after.negras}; ${materialLeader}. ${game.positions[ply].check?'La posición resultante deja al rey que mueve en jaque.':'La posición no es jaque; la seguridad del rey debe revisarse junto con la variante.'} La comparación del motor registra ${loss(row)} de pérdida estimada frente a ${es(row.best.san[0])}. Usa Evaluar para consultar el resumen y sus valores.`,lines:[best,played]},
+  {ply:ply,q:'¿Qué consecuencias produjo? Marca las piezas sin defensa, las amenazas y lee la respuesta rival.',view:'chain',a:`Compara el tablero antes y después de ${move}. La continuación calculada de la partida empieza con ${response}. Concatenar abre la revisión de amenazas y consecuencias; la variante «${played.name}» sincroniza el tablero. La demostración no atribuye ataques a piezas que la línea no confirme.`,lines:[played]},
+  {ply:ply,q:'Clasifica el error y nombra el tipo de desventaja y el concepto táctico.',view:'chain',a:`La clasificación del análisis para ${move} es «${row.kind}»; la pérdida estimada es ${loss(row)}. Concatenar relaciona esta desventaja con la variante y la alternativa. La etiqueta no demuestra por sí sola un motivo táctico concreto: comprueba en el tablero si el perjuicio proviene de material, rey expuesto o una amenaza inmediata.`,lines:[played,best]},
+  {ply:ply-1,q:'Vuelve a la posición previa, repite la secuencia crítica y comprueba si coincide con la explicación.',view:'learn',a:`Aprender vuelve a la posición previa a ${move}. Reproduce la respuesta ${response} desde la variante y compara el resultado con la explicación: la línea muestra una consecuencia calculada, no una continuación obligatoria del rival.`,lines:[played]},
+  {ply:ply-1,q:'¿Qué señal de peligro, criterio de revisión y recomendación preventiva me llevo?',view:'chain',a:`Señal de peligro: antes de mover, comprueba qué piezas quedan atacadas o sin defensa. Criterio: revisa jaques, capturas y amenazas del rival en la posición posterior a tu jugada. Recomendación: compara la respuesta más fuerte del rival con tu candidata antes de confirmar el movimiento. Este cierre resume el recorrido de ${move}.`}
+ ];
+  const task2=[
+   {ply:ply-1,q:'Carga la posición previa al error y muestra dónde están mis piezas y las del rival.',view:'evaluate',a:`Posición cargada antes de ${move}. El tablero y la lista de jugadas muestran la ubicación de las piezas de ambos bandos. El análisis se mantiene anclado a esta posición.`},
+   {ply:ply-1,q:'¿Qué necesidad es más urgente? Revisa piezas sin defensa, ataques al rey, capturas y jaques.',view:'chain',a:`Concatenar organiza la búsqueda: primero revisa si hay jaques que responder, luego capturas y piezas amenazadas. Descarta candidatas que pierdan material de inmediato; la variante de la posición permite comprobar las jugadas legales.`,lines:[best,played]},
+   {ply:ply-1,q:'Elige una jugada candidata no evaluada, representa su ventaja y la respuesta rival más amenazante.',view:'learn',candidate:'best',a:`Candidata A de la demostración: ${es(row.best.san[0])}. La variante principal incluye su respuesta más exigente: ${es(row.best.san[1]||'la continuación principal')}. Abre la línea en el tablero para reproducir ambas jugadas; Aprender permite probar una jugada propia desde esta posición.`,lines:[best]},
+   {ply:ply-1,q:'Contrasta la candidata A con la jugada original: material, rey, actividad y amenazas.',view:'evaluate',candidate:'best',a:`Evaluar muestra el cuadro comparativo. La candidata A es ${es(row.best.san[0])} (${score(row.best)}); la jugada original ${es(row.san)} se conserva como referencia (${score(row.played)}). Diferencia estimada: ${loss(row)}.`,lines:[best,played]},
+   {ply:ply-1,q:'Escoge otra jugada candidata que aún no hayamos explorado.',view:'chain',candidate:'played',a:`Para el mock se selecciona la jugada original ${es(row.san)} como candidata B de contraste en la misma posición. Ya existe su evaluación en la partida; aquí se reutiliza como referencia, no se presenta como una búsqueda nueva.`,lines:[played]},
+   {ply:ply-1,q:'Representa la candidata B y lee la respuesta más amenazante del rival.',view:'learn',candidate:'played',a:`La variante de la candidata B ${es(row.san)} comienza con ${es(row.played.san[1]||'la respuesta calculada')}. Reprodúcela en el tablero y observa el resultado.`,lines:[played]},
+   {ply:ply-1,q:'Compara la candidata B con la candidata A y registra ventajas y desventajas.',view:'evaluate',candidate:'played',a:`En Evaluar, compara la candidata B ${es(row.san)} (${score(row.played)}) con la A ${es(row.best.san[0])} (${score(row.best)}). La pérdida estimada de B respecto a la mejor línea es ${loss(row)}.`,lines:[played,best]},
+   {ply:ply-1,q:'No quedan más candidatas del ejemplo; termina la exploración y compara las evaluadas.',view:'chain',a:`La exploración del mock cierra con dos referencias de la misma posición: candidata A ${es(row.best.san[0])} y candidata B ${es(row.san)}. Como hay dos jugadas evaluadas, se puede pasar a elegir la mejor alternativa.`}
+  ];
+ const task3=[
+  {ply:ply-1,q:'Compara las jugadas alternativas que ya evaluamos.',view:'evaluate',a:`El cuadro Evaluar presenta dos referencias para esta posición: ${es(row.san)}, la jugada original (${score(row.played)}), y ${es(row.best.san[0])}, candidata principal (${score(row.best)}). La caída entre ambas es ${loss(row)}.`,lines:[played,best]},
+  {ply:ply-1,q:'Compara ventajas, desventajas y cumplimiento del objetivo de cada alternativa.',view:'evaluate',a:`La jugada original ${es(row.san)} pierde ${loss(row)} frente a la candidata principal. El objetivo de la demostración es conservar la evaluación y evitar la consecuencia de la línea original. Las variantes permiten revisar las respuestas, sin asumir que el rival está obligado a elegir una línea.`,lines:[played,best]},
+  {ply:ply-1,q:'Descarta la que no cumplió el objetivo y elige la alternativa con mejor balance.',view:'chain',a:`Para este ejemplo se descarta ${es(row.san)} porque produce la caída registrada. Se conserva ${es(row.best.san[0])} como mejor balance entre el objetivo y el resultado calculado.`,lines:[best,played]},
+  {ply:ply-1,q:'Justifica la selección final.',view:'learn',a:`Selección simulada: ${es(row.best.san[0])}. La justificación es que obtiene una evaluación mejor que ${es(row.san)} desde la misma posición. En Aprender puedes reproducirla y probar una alternativa propia; vuelve a Evaluar para consultar el cuadro.`,lines:[best]}
+ ];
+  const transition={ply:ply-1,q:'Sí, quiero evaluar una alternativa desde la posición previa al error.',view:'evaluate',a:`La tarea 1 queda revisada. Continuamos con la tarea 2 desde la posición anterior a ${move}; la partida original se conserva.`};
+  const plan0=[...task1,transition,...task2,...task3];
+  const turns=mockTask==='task1'?task1:mockTask==='task2'?task2:mockTask==='task3'?task3:plan0;
+ return {...turns[taskMockStep],row,step:taskMockStep};
+}
+async function askTaskMock(){
+ if(busy)return;
+ let added=null;
+ await action(async()=>{
+  await ensureReport();const turn=taskMockTurn(),row=turn.row;
+  const answer={target_ply:turn.ply,paragraphs:[turn.a],lines:turn.lines||[],engine:'Recorrido simulado',source:`Consulta y respuesta predefinidas para la demostración de la tarea ${mockTask.slice(-1)}.`};
+  const context=clone({...state,line:null,practice:null,secondary:null});
+  added={id:nextThread++,question:turn.q,answer,context,ply:turn.ply,mockStep:turn.step};threads.push(added);remember();
+  state={cursor:turn.view==='chain'?row.ply:turn.ply,view:turn.view,filter:state.filter,step:0,secondary:added,line:null,practice:null};returnLine=returnLearn=null;selected='';
+   taskMockStep=(taskMockStep+1)%mockStepCounts[mockTask];
+ },`Preparando el siguiente paso de la tarea ${mockTask.slice(-1)}…`);
+ if(!added)return;$('question').value='';render();revealSelection();showMobilePanel('right-panel');const entry=document.getElementById('t-'+added.id);entry?.scrollIntoView({block:'nearest'});typeTutorReply(entry?.querySelector('.secondary-box'));
+}
 function hideMenu(){}
 function showMobilePanel(name){const layout=document.querySelector('.layout');if(innerWidth<=660)layout.scrollTo({left:document.querySelector('.'+name).offsetLeft-10,behavior:'instant'});}
 function currentPosition(){return state.practice?.position||state.line?.position||game.positions[state.cursor];}
@@ -89,7 +158,7 @@ function threadPly(target,base){const has=p=>report.rows.some(r=>r.ply===p);retu
 async function askStep(question,step){const row=chainRow();question=question.trim();if(!question||!row||busy)return;let added=null;state.step=step;pendingChat={ply:row.ply,step,question};renderResult();
  try{await action(async()=>{const answer=await api('review/query',{question,ply:row.ply,step});const outOfScope=threadPly(answer.target_ply,row.ply)!==row.ply;added={id:nextStepChat++,ply:row.ply,step,question,answer,outOfScope};stepChats.push(added);},'Consultando sobre este paso…');}
  finally{pendingChat=null;}
- renderResult();const f=$('step-ask');if(f){if(!added)f.value=question;f.focus({preventScroll:true});}$('results').querySelector('.step-chat')?.lastElementChild?.scrollIntoView({block:'nearest'});}
+  renderResult();const f=$('step-ask');if(f){if(!added)f.value=question;f.focus({preventScroll:true});}const reply=$('results').querySelector('.step-chat')?.lastElementChild;if(added&&reply?.classList.contains('tutor'))typeTutorReply(reply);reply?.scrollIntoView({block:'nearest'});}
 function openThread(t){remember();state={cursor:t.answer.target_ply,view:state.view==='learn'?'evaluate':state.view,filter:state.filter,step:t.context.step||0,secondary:t,line:null,practice:null};returnLine=returnLearn=null;selected='';render();revealSelection();showMobilePanel('right-panel');document.getElementById('t-'+t.id)?.scrollIntoView({block:'nearest'});}
 const clip=t=>t.length>170?t.slice(0,t.lastIndexOf(' ',165))+'…':t;
 /* Conversación principal: todas las consultas del chat general, en orden; la seleccionada muestra sus acciones. */
@@ -105,12 +174,12 @@ function render(){if(!game)return;if(report&&(state.view==='chain'||state.second
 function renderSuggestion(){const box=$('composer-suggestion'),row=!state.practice&&currentRow();box.hidden=!row;if(row){const q=`¿Qué ocurrió en ${row.label}?`;box.innerHTML=`Sugerencia: <button type="button" data-fill="${esc(q)}">${esc(q)}</button>`;}}
 function jump(ply,view=state.view,track=true,filter=state.filter){if(track)remember();state={cursor:ply,view,filter,step:0,secondary:null,line:null,practice:null};returnLine=returnLearn=null;selected='';render();revealSelection();$('results').scrollTop=0;}
 /* Chat general: consulta sobre cualquier jugada; cada envío añade una respuesta nueva a la conversación principal. */
-async function ask(question){question=question.trim();if(!question||busy)return;let added=null;
+async function ask(question){if(taskMockEnabled){await askTaskMock();return;}question=question.trim();if(!question||busy)return;let added=null;
  await action(async()=>{const context=state.secondary?clone(state.secondary.context):clone({...state,line:null,practice:null,secondary:null});const answer=await api('review/query',{question,ply:state.cursor,step:state.step});await ensureReport();
   added={id:nextThread++,question,answer,context,ply:threadPly(answer.target_ply,state.cursor)};threads.push(added);remember();
   state={cursor:answer.target_ply,view:context.view==='learn'?'evaluate':context.view,filter:state.filter,step:context.step||0,secondary:added,line:null,practice:null};returnLine=returnLearn=null;selected='';
  },'Stockfish contrasta tu consulta. La primera revisión de la partida puede tardar unos minutos…');
- if(!added)return;$('question').value='';render();revealSelection();showMobilePanel('right-panel');document.getElementById('t-'+added.id)?.scrollIntoView({block:'nearest'});}
+  if(!added)return;$('question').value='';render();revealSelection();showMobilePanel('right-panel');const entry=document.getElementById('t-'+added.id);entry?.scrollIntoView({block:'nearest'});typeTutorReply(entry?.querySelector('.secondary-box'));}
 async function beginLearn(){await ensureReport();if(state.practice)return;remember();const row=(state.view==='chain'&&chainRow())||currentRow()||report.ranking[0];returnLearn={state:clone(state),lineReturn:returnLine&&clone(returnLine)};returnLine=null;state={cursor:row.ply,view:'learn',filter:state.filter,step:state.step,secondary:null,line:null,practice:{base:row.ply-1,moves:[],sans:[],position:game.positions[row.ply-1],result:null,hint:false,promotion:null}};selected='';render();$('results').scrollTop=0;}
 async function practiceMove(uci){const p=state.practice;const result=await api('review/compare',{moves:game.moves.slice(0,p.base),candidate:uci});p.moves=[uci];p.sans=[result.san];p.result=result;p.position=result.position;p.promotion=null;selected='';render();}
 function square(sq){if(busy||!state.practice)return;const p=state.practice;if(p.moves.length){boardWarning('Pulsa «Probar otra jugada» para comparar otra candidata.');return;}const pos=p.position;if(selected===sq){selected='';renderBoard();renderResult();return;}
