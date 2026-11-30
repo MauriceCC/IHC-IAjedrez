@@ -50,16 +50,16 @@ function evaluationTable(){
  }).join('');
  return `${filters}${filter==='errors'?'<p class="evaluation-order">De mayor a menor pérdida de ventaja</p>':''}<div class="table-wrap" tabindex="0" role="region" aria-label="Tabla desplazable de evaluación"><table class="results-table evaluation-table" aria-label="Evaluar jugadas de blancas"><thead><tr><th scope="col">Jugada</th><th scope="col">Tipo ${typeLegend()}</th><th scope="col">Consejo</th><th scope="col">Explicación</th></tr></thead><tbody>${body||'<tr><td colspan="4">No hay jugadas en este filtro.</td></tr>'}</tbody></table></div>`;
 }
-function showErrorInEvaluation(ply){
- jump(ply,'evaluate',true,'errors');
+function showErrorInConcatenar(ply){
+ jump(ply,'chain',true,'errors');
  showMobilePanel('right-panel');
- const move=$('results').querySelector(`[data-jump="${ply}"]`);
+ const move=$('tree').querySelector(`[data-ply="${ply}"]`);
  move?.focus({preventScroll:true});
  if(move){
-  const results=$('results');
+  const results=document.querySelector('.tree-scroll');
   const viewport=results.getBoundingClientRect();
-  const row=move.closest('tr').getBoundingClientRect();
-  if(row.top<viewport.top||row.bottom>viewport.bottom)results.scrollTop+=row.top-viewport.top-results.clientTop;
+  const row=move.getBoundingClientRect();
+  if(row.top<viewport.top||row.bottom>viewport.bottom)results.scrollTop+=row.top-viewport.top-12;
  }
 }
 async function previewSuggestion(ply){

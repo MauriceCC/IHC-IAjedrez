@@ -182,7 +182,7 @@ button.toolbar-option{display:block}
 /* Submenú de progreso: ERRORES GRAVES 1/4 ... */
 .progress-wrap{flex:none;padding:7px 12px 0}
 .progress-wrap[hidden]{display:none}
-.progress-action{display:flex;align-items:center;justify-content:flex-end}
+.progress-action{display:flex;align-items:center;justify-content:flex-end}.progress-action[hidden]{display:none}
 .progress-title{font-size:12.5px;font-weight:650;color:#33455a;white-space:nowrap}
 .progress-chips{display:flex;gap:5px;flex-wrap:wrap}
 .progress-chip{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--line);background:#fff;border-radius:20px;padding:3px 5px 3px 3px;font-size:12px;color:#33455a;white-space:nowrap}
@@ -237,6 +237,7 @@ details.more summary::-webkit-details-marker{display:none}details.more[open] sum
 /* Acceso a la evaluación desde el árbol */
 .tree-move-row{display:flex;align-items:center;gap:3px}
 .tree-move-row .tree-move{min-width:0}
+.tree-entry.context-selected>.tree-move-row>.tree-move{border-color:#9cbcf0;background:#f2f7ff}.tree-entry.ghost-highlight>.tree-move-row>.tree-move{box-shadow:inset 3px 0 #c64242;background:#fff4f2}
 .tree-error-link{flex:none;min-width:26px;min-height:26px;margin-right:2px;border:1px solid transparent;text-decoration:underline;text-underline-offset:2px}
 .tree-error-link:hover{border-color:currentColor}
 .board-error-link{font-family:inherit;border:0;text-decoration:underline;text-underline-offset:2px}
@@ -337,9 +338,8 @@ html.hc .chat-msg.tutor{color:#0b1626}
 kbd{font:12px ui-monospace,Consolas,monospace;background:#f3f6fa;color:#1c2c42;border:1px solid #c6d3e6;border-bottom-width:2px;border-radius:5px;padding:0 5px}
 
 /* Composer: una sola acción dominante */
-.composer-suggestion{font-size:12px;color:var(--muted);margin:0 0 7px}.composer-suggestion[hidden]{display:none}
-.composer-suggestion button{border:1px solid #c9daf6;background:#fff;border-radius:14px;color:#1d55a5;padding:3px 9px;font-size:12px;margin-left:4px}
-.composer-suggestion button:hover{background:#eaf2ff}
+.question-editor{position:relative;min-width:0;flex:1;display:grid;gap:5px}.query-context{display:flex;align-items:center;align-self:start;gap:5px;max-width:100%;width:max-content;padding:3px 6px 3px 9px;border:1px solid #c9daf6;border-radius:15px;background:#edf4ff;color:#27548e;font-size:11px}.query-context[hidden]{display:none}.query-context button{border:0;background:transparent;color:inherit;padding:0 3px;font-size:15px;line-height:1;cursor:pointer}.question-input-wrap{position:relative;min-width:0;display:flex}.question-input-wrap .question{position:relative;z-index:1;width:100%;background:transparent}.autocomplete-ghost{position:absolute;inset:1px;z-index:0;overflow:hidden;white-space:pre-wrap;overflow-wrap:break-word;border-radius:9px;padding:12px;color:#9aa7b8;font-size:13px;line-height:1.55;pointer-events:none}.autocomplete-ghost .ghost-prefix{color:transparent}.autocomplete-ghost:empty{display:none}.question.has-ghost::placeholder{color:transparent}.ghost-controls{display:none;align-items:center;justify-content:flex-end;gap:8px;margin-top:3px;color:#738196;font-size:10px}.ghost-controls.visible{display:flex}.ghost-controls button{border:1px solid #c9d6e8;background:#fff;color:#315d99;border-radius:12px;padding:3px 8px;font-size:10px}.sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+.followup-chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}.followup-chips button,.clarification-chip{border:1px solid #c9daf6;background:#f7faff;border-radius:15px;color:#315d99;padding:5px 9px;font-size:11px;cursor:pointer}.followup-chips button:hover,.clarification-chip:hover{background:#eaf2ff}.criteria-details{margin:8px 0;padding:8px 10px;border:1px solid #e3eaf3;border-radius:8px;background:#f8faff;font-size:12px}
 .send{background:#fff;color:var(--blue-dark);border-color:#9cbcf0}.send:hover{background:#eef4ff}
 .send.ready{background:var(--blue);color:#fff;border-color:var(--blue)}.send.ready:hover{background:var(--blue-dark)}
 .download-menu>summary{width:auto;height:28px;padding:0 9px;gap:5px;display:flex;align-items:center;font-size:12px;font-weight:650}
@@ -359,12 +359,12 @@ html.hc .small-button,html.hc .view-option,html.hc .filter-chip,html.hc .progres
 html.hc .topbar{background:#0a1628}
 html.hc .result-area a,html.hc .ext-link{text-decoration:underline}
 
-@media(max-width:1020px) and (min-width:661px){.composer-suggestion,.composer-tip,.table-help{display:none}.right-head{gap:6px;padding:8px 12px}.response-tabs .view-option{padding:6px 4px}}
+@media(max-width:1020px) and (min-width:661px){.composer-tip,.table-help{display:none}.right-head{gap:6px;padding:8px 12px}.response-tabs .view-option{padding:6px 4px}}
 .crumb-progress{margin-left:auto;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;font-size:12px;color:#33455a}
 .mini-bar{display:inline-block;width:70px;height:5px;border-radius:3px;background:#e2e8f0;overflow:hidden}.mini-bar span{display:block;height:100%;background:#2f8f74}
 @media(prefers-reduced-motion:no-preference){.mini-bar span{transition:width .3s}}
 @media(max-width:660px){
- .progress-title,.composer-suggestion,.composer-tip,.mode-exit kbd{display:none}
+  .progress-title,.composer-tip,.mode-exit kbd{display:none}
  .right-head{gap:6px;padding:8px 10px}
  .progress-wrap{padding:5px 10px 0}
  .next-pending{padding:5px 9px;font-size:12px}
@@ -414,15 +414,15 @@ html.hc .result-area a,html.hc .ext-link{text-decoration:underline}
   </section>
   <section class="panel right-panel" aria-label="Resultados del análisis">
     <div class="right-head"><div id="view-menu" class="response-tabs" role="group" aria-label="Vistas">
-<button type="button" class="view-option" data-view="evaluate" title="Atajo: 1">Evaluar</button><button type="button" class="view-option" data-view="chain" title="Atajo: 2">Concatenar</button><button type="button" class="view-option" data-view="learn" title="Atajo: 3">Aprender</button></div>
+ <button type="button" class="view-option" data-view="chain" title="Atajo: 1">Concatenar</button><button type="button" class="view-option" data-view="learn" title="Atajo: 2">Aprender</button></div>
       <div id="progress-action" class="progress-action"></div>
       <nav id="crumbs" class="crumbs" aria-label="Ruta de navegación"></nav>
       <h2 id="result-title" class="sr-only"></h2></div>
     <div id="results" class="result-area" tabindex="0" role="region" aria-labelledby="result-title" aria-live="polite" aria-atomic="false"></div>
     <form class="composer" id="ask-form">
-      <div class="composer-top"><label class="composer-label" for="question">Tu consulta</label><span class="composer-context" id="composer-context" title="Tu consulta quedará vinculada a esta jugada">Posición inicial</span></div>
-      <div id="composer-suggestion" class="composer-suggestion" hidden></div>
-      <div class="compose-controls"><textarea id="question" class="question" rows="1" maxlength="6000" required placeholder="Pregunta sobre esta jugada o un paso del análisis..."></textarea><button class="send" type="submit">Enviar consulta</button></div>
+      <div class="composer-top"><label class="composer-label" for="question">Tu consulta</label><span class="composer-context" id="composer-context">Chat general · cualquier jugada</span></div>
+      <div class="compose-controls"><div class="question-editor"><div id="query-context-chip" class="query-context" hidden><span id="query-context-text"></span><button id="remove-query-context" type="button" aria-label="Quitar contexto de la jugada">×</button></div><div class="question-input-wrap"><div id="autocomplete-ghost" class="autocomplete-ghost" aria-hidden="true"></div><textarea id="question" class="question" rows="1" maxlength="6000" required aria-describedby="ghost-help" placeholder="Pregunta sobre la partida…"></textarea></div><div id="ghost-controls" class="ghost-controls"><span>Completar sugerencia: <kbd>Tab</kbd></span><button id="ghost-accept" type="button">Usar sugerencia</button></div></div><button class="send" type="submit">Enviar consulta</button></div>
+      <span id="ghost-help" class="sr-only" aria-live="polite"></span>
       <div id="notice" class="notice" role="status"></div>
       <p class="composer-tip">Stockfish calcula; las explicaciones son plantillas revisadas. Pulsa <kbd>/</kbd> para escribir.</p>
     </form>
@@ -433,7 +433,7 @@ html.hc .result-area a,html.hc .ext-link{text-decoration:underline}
   <dl>
     <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Jugada o paso de variante anterior / siguiente</dd>
     <dt><kbd>Inicio</kbd> <kbd>Fin</kbd></dt><dd>Inicio o final de la partida</dd>
-    <dt><kbd>1</kbd>–<kbd>3</kbd></dt><dd>Evaluar · Concatenar · Aprender</dd>
+    <dt><kbd>1</kbd>–<kbd>2</kbd></dt><dd>Concatenar · Aprender</dd>
     <dt><kbd>N</kbd></dt><dd>Revisar el siguiente error pendiente</dd>
     <dt><kbd>Alt</kbd> + <kbd>←</kbd></dt><dd>Volver a la vista anterior</dd>
     <dt><kbd>Esc</kbd></dt><dd>Salir de una variante o de la práctica</dd>
@@ -448,7 +448,9 @@ html.hc .result-area a,html.hc .ext-link{text-decoration:underline}
 <script src="/static/gemini-ui.js?v=evaluar-1"></script>
 <script src="/static/evaluation-ui.js?v=evaluar-1"></script>
 <script src="/static/ihc-ui.js?v=contadores-1"></script>
-<script src="/static/review.js?v=contadores-1"></script>
+<script src="/static/prompt-suggestions.js?v=prompt-v1"></script>
+<script src="/static/chat-intents.js?v=intents-v1"></script>
+<script src="/static/review.js?v=prompt-v1"></script>
 <script src="/static/download-study.js"></script>
 </body>
 </html>

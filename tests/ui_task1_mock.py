@@ -1,22 +1,9 @@
-"""Check the scripted task-1 chat flow. Start the local server first.
-
-Run: venv/bin/python tests/ui_task1_mock.py
-"""
+"""End-to-end checks for chat intents, context chips and ghost suggestions."""
 import os
 from shutil import which
 from playwright.sync_api import sync_playwright, expect
 
 BASE_URL = os.getenv('IAJEDREZ_TEST_URL', 'http://127.0.0.1:8765')
-EXPECTED = [
-    'Quiero revisar el tramo donde sospecho que cometí un error.',
-    'Coloca el tablero al inicio y reproduce el tramo',
-    '¿Cuál fue la jugada incorrecta?',
-    '¿Qué consecuencias produjo?',
-    'Clasifica el error',
-    'Vuelve a la posición previa',
-    '¿Qué señal de peligro',
-]
-VIEWS = ['evaluate', 'evaluate', 'evaluate', 'chain', 'chain', 'learn', 'chain']
 
 with sync_playwright() as p:
     executable = os.getenv('CHROME_PATH') or which('chromium') or which('google-chrome')
@@ -26,25 +13,86 @@ with sync_playwright() as p:
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto(BASE_URL + '/?game=mauricio&mock=task1')
     expect(page.locator('#board .square')).to_have_count(64)
+    expect(page.locator('.response-tabs [data-view]')).to_have_text(['Concatenar', 'Aprender'])
+    expect(page.locator('#results')).to_be_empty()
+    expect(page.locator('.step, .step-ask-form, .evaluation-table')).to_have_count(0)
+    page.locator('body').click(position={'x': 5, 'y': 5})
+    page.keyboard.press('/')
+    expect(page.locator('#question')).to_be_focused()
 
-    for index, expected in enumerate(EXPECTED):
-        # Arbitrary input must not become the displayed question or drive the response.
-        page.locator('#question').fill(f'texto aleatorio {index}')
-        page.locator('#ask-form .send').click()
-        expect(page.locator('#ask-form .send')).to_be_enabled(timeout=30000)
-        expect(page.locator('.conv-item.selected .chat-msg.user')).to_contain_text(expected)
-        expect(page.locator('.conv-item.selected .chat-msg.user')).not_to_contain_text('texto aleatorio')
-        expect(page.locator('.secondary-box')).to_contain_text('Recorrido simulado')
-        expect(page.locator(f'[data-view="{VIEWS[index]}"]')).to_have_attribute('aria-pressed', 'true')
-        if index == 1:
-            expect(page.locator('.secondary-box [data-answer-line]')).to_have_count(1)
-        if index == 2:
-            expect(page.locator('.secondary-box')).to_contain_text('blancas')
-            expect(page.locator('.secondary-box')).to_contain_text('negras')
-        if index == 5:
-            expect(page.locator('.secondary-box [data-answer-line]')).to_have_count(1)
+    grave = page.locator('.tree-error-link.sev-grave').first
+    if grave.count() == 0:
+        grave = page.locator('.tree-error-link').first
+    ply = grave.get_attribute('data-error-ply')
+    page.locator(f'.tree-move[data-ply="{ply}"]').click()
+    expect(page.locator('#query-context-chip')).to_be_visible()
+    expect(page.locator('#question')).to_have_attribute('placeholder', 'Pregunta sobre esta jugada…')
+    page.wait_for_timeout(4100)
+    expect(page.locator('#autocomplete-ghost')).to_contain_text('¿Por qué')
+    page.locator('#question').press('Tab')
+    assert '¿Por qué' in page.locator('#question').input_value()
+    page.locator('#question').fill('')
 
-    expect(page.locator('.conv-item')).to_have_count(7)
+    page.locator('#question').fill('Por qué')
+    expect(page.locator('#autocomplete-ghost')).to_contain_text('19.') if '19.' in page.locator('#query-context-text').inner_text() else expect(page.locator('#autocomplete-ghost')).to_contain_text(page.locator('#query-context-text').inner_text().replace('♟', '').strip())
+    page.locator('#question').press('Escape')
+    expect(page.locator('#autocomplete-ghost')).to_be_empty()
+    page.locator('#question').fill('')
+
+    start = int(ply)
+    end = start + 2
+    page.locator(f'.tree-move[data-ply="{start}"]').click()
+    page.locator(f'.tree-move[data-ply="{end}"]').click(modifiers=['Shift'])
+    expect(page.locator('#query-context-text')).to_contain_text('–')
+    page.locator('#remove-query-context').click()
+    expect(page.locator('#query-context-chip')).to_be_hidden()
+    expect(page.locator('#composer-context')).to_contain_text('Chat general')
+    expect(page.locator('#question')).to_have_attribute('placeholder', 'Pregunta sobre la partida…')
+
+    page.locator(f'.tree-move[data-ply="{ply}"]').click()
+    page.locator('#question').fill('cual fue el peor error cometido?')
+    page.locator('#ask-form .send').click()
+    expect(page.locator('#ask-form .send')).to_be_enabled(timeout=30000)
+    expect(page.locator('.conv-item.selected .secondary-box')).to_contain_text('El peor fue')
+    expect(page.locator('.conv-item.selected .secondary-box')).to_contain_text('Lo resalté en la lista.')
+    assert page.locator('.tree-entry.ghost-highlight').count() == 1
+    expect(page.locator('.conv-item.selected .step')).to_have_count(2)
+    expect(page.locator('.conv-item.selected .step-ask-form')).to_have_count(2)
+    assert page.locator('.conv-item.selected .secondary-box a, .conv-item.selected .secondary-box summary, .conv-item.selected .secondary-box select').count() == 0
+    page.wait_for_timeout(4100)
+    expect(page.locator('#autocomplete-ghost')).to_contain_text('¿Qué amenaza dejó')
+    dynamic_suggestion = page.locator('#autocomplete-ghost').inner_text()
+    page.locator('#question').press('Tab')
+    expect(page.locator('#question')).to_have_value(dynamic_suggestion)
+
+    page.locator('#question').fill('¿Qué valor tiene cada pieza? y qué debo mirar primero?')
+    page.locator('#ask-form .send').click()
+    expect(page.locator('#ask-form .send')).to_be_enabled(timeout=30000)
+    reply = page.locator('.conv-item.selected .secondary-box').inner_text()
+    assert 'Peón 1, caballo y alfil 3, torre 5, dama 9.' in reply
+    assert 'Antes de mover, mira si pierdes material' in reply
+    assert 'tramo' not in reply.lower() and 'estudio' not in reply.lower()
+    assert page.locator('.conv-item.selected .secondary-box a, .conv-item.selected .secondary-box summary, .conv-item.selected .secondary-box select').count() == 0
+    expect(page.locator('.conv-item.selected .step')).to_have_count(2)
+    step_form = page.locator('.conv-item.selected .step-ask-form').first
+    step_form.locator('input').fill('¿Qué valor tiene cada pieza?')
+    step_form.locator('button[type="submit"]').click()
+    expect(page.locator('.conv-item.selected .step-chat')).to_contain_text('Peón 1, caballo y alfil 3, torre 5, dama 9.')
+
+    linked_before = page.locator('#tree .query-link').count()
+    page.locator('#remove-query-context').click()
+    page.locator('#question').fill('hola')
+    page.locator('#ask-form .send').click()
+    expect(page.locator('#ask-form .send')).to_be_enabled(timeout=30000)
+    expect(page.locator('.conv-item.selected .secondary-box')).to_contain_text('Para eso no tengo una explicación preparada todavía.')
+    assert page.locator('#tree .query-link').count() == linked_before
+    assert 'Simulación local' not in page.locator('.conv-item.selected .secondary-box').inner_text()
+    assert page.locator('.conv-item.selected .secondary-box a, .conv-item.selected .secondary-box summary, .conv-item.selected .secondary-box select').count() == 0
+    expect(page.locator('.conv-item.selected .step-ask-form')).not_to_have_count(0)
+
+    log = page.evaluate('JSON.parse(window.__ghostLog.export())')
+    kinds = {entry['event'] for entry in log}
+    assert {'suggestion_shown', 'suggestion_accepted', 'suggestion_dismissed', 'prompt_sent', 'context_chip_removed', 'range_selected'} <= kinds
     assert not errors, errors
     browser.close()
-    print('PASS: siete pasos predefinidos, entrada arbitraria ignorada, respuestas y líneas del tablero.')
+    print('PASS: intent answers are concise; context and ghost suggestions remain functional.')

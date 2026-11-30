@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import review
+import app as app_module
 from app import app, engine_path
 
 client = TestClient(app)
@@ -54,6 +55,17 @@ def test_missing_engine_and_bad_requests(monkeypatch):
     assert client.post('/api/review/query', json={'question':' ','ply':0}).status_code == 422
     assert client.post('/api/review/query', json={'question':'hola','ply':39}).status_code == 422
     assert client.post('/api/review/compare', json={'candidate':'garbage'}).status_code == 422
+
+
+def test_review_query_receives_selected_move_context(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(app_module, 'review_call', lambda operation, *args: captured.update(args=args) or {'ok': True})
+    response = client.post('/api/review/query?game=mauricio', json={
+        'question': '¿Qué debo revisar?', 'ply': 37, 'context': '14. Rd2 – 19. Tf3',
+    })
+    assert response.status_code == 200
+    assert captured['args'][1] == 37
+    assert 'Contexto de jugada seleccionado por el usuario: 14. Rd2 – 19. Tf3' in captured['args'][0]
 
 
 @pytest.fixture(scope='module')

@@ -38,7 +38,7 @@ function renderProgress(){
  const next=nextPending(),pulse=lastReviewed;lastReviewed=null;
  const pulsing=pulse&&severityOf(report.rows.find(r=>r.ply===pulse));
  box.hidden=!counts.length;
- box.innerHTML=`<div class="progress-chips">${counts.map(c=>`<button type="button" class="progress-chip sev-${c.id} ${c.done===c.total?'complete':''} ${pulsing===c.id?'pulse':''}" data-next-cat="${c.id}" title="${c.done===c.total?'Ver un error revisado en Evaluar':'Ver el siguiente pendiente en Evaluar'}" aria-label="${c.name}: ${c.done} de ${c.total} revisados. Ver en Evaluar"><span class="sev-symbol" aria-hidden="true">${c.symbol}</span>${c.short} <b>${c.done}/${c.total}</b>${c.done===c.total?' <span aria-hidden="true">✓</span>':''}</button>`).join('')}</div>`;
+ box.innerHTML=`<div class="progress-chips">${counts.map(c=>`<button type="button" class="progress-chip sev-${c.id} ${c.done===c.total?'complete':''} ${pulsing===c.id?'pulse':''}" data-next-cat="${c.id}" title="${c.done===c.total?'Ir a un error revisado':'Ir al siguiente error pendiente'}" aria-label="${c.name}: ${c.done} de ${c.total} revisados. Seleccionar jugada"><span class="sev-symbol" aria-hidden="true">${c.symbol}</span>${c.short} <b>${c.done}/${c.total}</b>${c.done===c.total?' <span aria-hidden="true">✓</span>':''}</button>`).join('')}</div>`;
  $('progress-action').innerHTML=`${next?`<button type="button" class="next-pending" data-next-pending title="Atajo: N">Revisar ${esc(next.label)} →</button>`:`<span class="all-done">✓ Todo revisado</span>`}`;
  progressTotals={done,total};
 }
@@ -57,7 +57,7 @@ function goBack(){
 }
 
 /* ---------- Ruta de navegación ---------- */
-const VIEW_TITLES={evaluate:'Evaluar',chain:'Concatenar',learn:'Aprender',resources:'Referencias'};
+const VIEW_TITLES={chain:'Concatenar',learn:'Aprender'};
 function renderCrumbs(){
  const nav=$('crumbs');if(!nav||!game)return;
  const items=[];
@@ -71,7 +71,7 @@ function renderCrumbs(){
  else if(state.line)items.push(`<span aria-current="page">Variante: ${esc(state.line.name)}</span>`);
  else if(state.secondary)items.push(`<span aria-current="page">Conversación</span>`);
  const t=progressTotals;
- nav.innerHTML=`<button type="button" class="back-button" data-go-back ${backStack.length?'':'disabled'} title="Volver a la vista anterior (Alt + ←)">← Atrás</button><ol>${items.map(i=>`<li>${i}</li>`).join('')}</ol>${t?`<span class="crumb-progress">Revisados <b>${t.done}/${t.total}</b><span class="mini-bar" aria-hidden="true"><span style="width:${t.total?t.done/t.total*100:100}%"></span></span></span>`:''}`;
+  nav.innerHTML=`<button type="button" class="back-button" data-go-back ${backStack.length?'':'disabled'} title="Volver a la vista anterior (Alt + ←)">← Atrás</button><ol>${items.map(i=>`<li>${i}</li>`).join('')}</ol>${t&&(state.view==='learn'||threads.length)?`<span class="crumb-progress">Revisados <b>${t.done}/${t.total}</b><span class="mini-bar" aria-hidden="true"><span style="width:${t.total?t.done/t.total*100:100}%"></span></span></span>`:''}`;
 }
 
 /* ---------- Modo especial visible en el tablero ---------- */
@@ -92,7 +92,12 @@ function boardWarning(text){const hint=$('board-mode-hint');hint.hidden=false;hi
 
 /* ---------- Formato de texto: jugadas destacadas y resumen ampliable ---------- */
 const SAN_PATTERN=/(^|[\s(«"'→,;])((?:\d+\.(?:\.\.|…)?\s?)?(?:…|\.\.\.)?(?:O-O(?:-O)?|[RDTAC][a-h1-8]?x?[a-h][1-8]|[a-h]x[a-h][1-8]|[a-h][1-8])(?:=[DTAC])?[+#]?)(?=$|[\s.,;:)»"'!?→])/g;
-function fmt(text){return esc(text).replace(SAN_PATTERN,'$1<strong class="san">$2</strong>');}
+function fmt(text){return esc(text).replace(SAN_PATTERN,(match,prefix,san,offset,whole)=>{
+ const previous=whole[offset-1]||'',next=whole[offset+match.length]||'';
+ const before=prefix||(/[\p{L}\p{N}]/u.test(previous)?' ':'');
+ const after=/[\p{L}\p{N}]/u.test(next)?' ':'';
+ return `${before}<strong class="san">${san}</strong>${after}`;
+});}
 function brief(text){
  const m=String(text).match(/^(.+?[.!?])\s+(\S.*)$/s);
  if(!m||m[1].length<40)return fmt(text);
@@ -104,7 +109,7 @@ function severityBadge(row,link=false){
  const sym=sev?SEVERITY.find(s=>s.id===sev).symbol:'✓';
  const classes=`sev-badge sev-${sev||'ok'}`;
  const content=`<span aria-hidden="true">${sym}</span> ${esc(teachingType(row))}`;
- if(link&&sev)return `<button type="button" class="${classes} board-error-link" data-error-ply="${row.ply}" aria-label="Ver ${esc(row.kind)} de ${esc(row.label)} en Evaluar">${content}</button>`;
+ if(link&&sev)return `<button type="button" class="${classes} board-error-link" data-error-ply="${row.ply}" aria-label="Seleccionar ${esc(row.kind)} de ${esc(row.label)}">${content}</button>`;
  return `<span class="${classes}">${content}</span>`;
 }
 
@@ -157,7 +162,7 @@ function initShortcuts(){
   else if(e.key==='ArrowRight')click('next');
   else if(e.key==='Home')click('first');
   else if(e.key==='End')click('last');
-  else if(/^[1-3]$/.test(e.key)){e.preventDefault();document.querySelectorAll('[data-view]')[Number(e.key)-1]?.click();}
+   else if(/^[1-2]$/.test(e.key)){e.preventDefault();document.querySelectorAll('[data-view]')[Number(e.key)-1]?.click();}
   else if(e.key==='n'||e.key==='N'){const b=$('progress-action').querySelector('[data-next-pending]');if(b){e.preventDefault();b.click();}}
   else if(e.key==='/'){e.preventDefault();$('question').focus();}
   else if(e.key==='?'){e.preventDefault();open();}

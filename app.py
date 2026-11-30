@@ -183,6 +183,7 @@ class ReviewQuestion(BaseModel):
     question: str = Field(min_length=1, max_length=20000)
     ply: int = Field(default=0, ge=0, le=108)
     step: int = Field(default=0, ge=0, le=3)
+    context: str | None = Field(default=None, max_length=200)
 
 
 class Candidate(Position):
@@ -226,7 +227,10 @@ def review_query(data: ReviewQuestion, game: str = 'mauricio'):
     module = review_module(game)
     if data.ply > len(module.load_game()['moves']):
         raise HTTPException(422, 'La posición no pertenece a la partida.')
-    return review_call(module.query, data.question, data.ply)
+    question = data.question
+    if data.context:
+        question += f"\nContexto de jugada seleccionado por el usuario: {data.context}."
+    return review_call(module.query, question, data.ply)
 
 
 @app.post("/api/review/compare")
