@@ -53,14 +53,14 @@ with sync_playwright() as p:
     page.locator('#question').fill('cual fue el peor error cometido?')
     page.locator('#ask-form .send').click()
     expect(page.locator('#ask-form .send')).to_be_enabled(timeout=30000)
-    expect(page.locator('.conv-item.selected .secondary-box')).to_contain_text('El peor fue')
-    expect(page.locator('.conv-item.selected .secondary-box')).to_contain_text('Lo resalté en la lista.')
+    expect(page.locator('.conv-item.selected .secondary-box')).to_contain_text('La mayor caída estimada fue')
+    expect(page.locator('.conv-item.selected .secondary-box')).to_contain_text('la mejor candidata era')
     assert page.locator('.tree-entry.ghost-highlight').count() == 1
-    expect(page.locator('.conv-item.selected .step')).to_have_count(2)
-    expect(page.locator('.conv-item.selected .step-ask-form')).to_have_count(2)
+    expect(page.locator('.conv-item.selected .step')).to_have_count(1)
+    expect(page.locator('.conv-item.selected .step-ask-form')).to_have_count(1)
     assert page.locator('.conv-item.selected .secondary-box a, .conv-item.selected .secondary-box summary, .conv-item.selected .secondary-box select').count() == 0
     page.wait_for_timeout(4100)
-    expect(page.locator('#autocomplete-ghost')).to_contain_text('¿Qué amenaza dejó')
+    expect(page.locator('#autocomplete-ghost')).to_contain_text('¿Por qué 19. Tf3 fue la mayor caída?')
     dynamic_suggestion = page.locator('#autocomplete-ghost').inner_text()
     page.locator('#question').press('Tab')
     expect(page.locator('#question')).to_have_value(dynamic_suggestion)
@@ -69,22 +69,22 @@ with sync_playwright() as p:
     page.locator('#ask-form .send').click()
     expect(page.locator('#ask-form .send')).to_be_enabled(timeout=30000)
     reply = page.locator('.conv-item.selected .secondary-box').inner_text()
-    assert 'Peón 1, caballo y alfil 3, torre 5, dama 9.' in reply
-    assert 'Antes de mover, mira si pierdes material' in reply
+    assert 'peón 1, caballo 3, alfil 3, torre 5 y dama 9' in reply
+    assert 'comprueba jaques, capturas y amenazas' in reply
     assert 'tramo' not in reply.lower() and 'estudio' not in reply.lower()
     assert page.locator('.conv-item.selected .secondary-box a, .conv-item.selected .secondary-box summary, .conv-item.selected .secondary-box select').count() == 0
-    expect(page.locator('.conv-item.selected .step')).to_have_count(2)
+    expect(page.locator('.conv-item.selected .step')).to_have_count(3)
     step_form = page.locator('.conv-item.selected .step-ask-form').first
     step_form.locator('input').fill('¿Qué valor tiene cada pieza?')
     step_form.locator('button[type="submit"]').click()
-    expect(page.locator('.conv-item.selected .step-chat')).to_contain_text('Peón 1, caballo y alfil 3, torre 5, dama 9.')
+    expect(page.locator('.conv-item.selected .step-chat')).to_contain_text('peón 1, caballo 3, alfil 3, torre 5 y dama 9')
 
     linked_before = page.locator('#tree .query-link').count()
     page.locator('#remove-query-context').click()
     page.locator('#question').fill('hola')
     page.locator('#ask-form .send').click()
     expect(page.locator('#ask-form .send')).to_be_enabled(timeout=30000)
-    expect(page.locator('.conv-item.selected .secondary-box')).to_contain_text('Para eso no tengo una explicación preparada todavía.')
+    expect(page.locator('.conv-item.selected .secondary-box')).to_contain_text('No identifiqué qué aspecto de la partida preguntas.')
     assert page.locator('#tree .query-link').count() == linked_before
     assert 'Simulación local' not in page.locator('.conv-item.selected .secondary-box').inner_text()
     assert page.locator('.conv-item.selected .secondary-box a, .conv-item.selected .secondary-box summary, .conv-item.selected .secondary-box select').count() == 0

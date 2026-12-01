@@ -13,17 +13,20 @@ const questionTitle=q=>q.split(/\[(?:Event|Site|Date|White)\s|(?:^|\n)1\.\s*e4/)
 const symbols={K:'♔',Q:'♕',R:'♖',B:'♗',N:'♘',P:'♙',k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
 const names={k:'rey',q:'dama',r:'torre',b:'alfil',n:'caballo',p:'peón'};
 const PromptSuggest=window.PromptSuggestions;
+const GhostSuggest=window.GhostSuggestions;
 const ChatIntents=window.ChatIntents;
 const debugMode=new URLSearchParams(location.search).get('debug')==='1';
 const initialQuestion='Hola ChatGPT, eres experto en ajedrez, ¿podrías indicarme cuál fue mi error en esta partida, por favor?';
 let game=null,report=null,busy=false,selected='',threads=[],nextThread=1,chainSeen={},pendingChat=null,stepChats=[],nextStepChat=1;
 let state={cursor:0,view:'chain',filter:'all',step:0,secondary:null,line:null,practice:null};
 let returnLine=null,returnLearn=null;
-let queryContext=null,contextAnchor=null,ghostTimer=null,ghostActivityAt=Date.now(),currentGhost=null,ghostDismissed=false,composing=false,acceptedPromptText=null,editedAfterAcceptance=false,specificPromptsSent=0,nextGhostSuggestion=null;
+let queryContext=null,contextAnchor=null,ghostTimer=null,ghostActivityAt=Date.now(),currentGhost=null,ghostDismissed=false,composing=false,acceptedPromptText=null,editedAfterAcceptance=false,specificPromptsSent=0,nextGhostSuggestion=null,turnsSinceUseful=0;
+const suggestionsEnabled=new URLSearchParams(location.search).get('suggestions')!=='0';
+const clarificationLogged=new Set();
 const ghostLogKey=`iajedrez:ghostLog:${studyId}`;
 let ghostEvents=[];try{ghostEvents=JSON.parse(localStorage.getItem(ghostLogKey)||'[]');if(!Array.isArray(ghostEvents))ghostEvents=[];}catch{ghostEvents=[];}
-function recordGhostEvent(event,fields={}){const entry={event,...fields,timestamp:new Date().toISOString()};ghostEvents.push(entry);try{localStorage.setItem(ghostLogKey,JSON.stringify(ghostEvents));}catch{}return entry;}
-window.__ghostLog={export:()=>JSON.stringify(ghostEvents,null,2)};
+function recordGhostEvent(event,fields={}){const entry={event,...fields,...(new URLSearchParams(location.search).get('eyetrack')==='1'?{t:Date.now()}:{}),timestamp:new Date().toISOString()};ghostEvents.push(entry);try{localStorage.setItem(ghostLogKey,JSON.stringify(ghostEvents));}catch{}return entry;}
+window.__ghostLog={export:()=>JSON.stringify(ghostEvents,null,2),get events(){return ghostEvents;}};
 const label=(ply,san=game?.sans[ply-1])=>ply===0?'Posición inicial':`${Math.ceil(ply/2)}${ply%2?'.':'…'} ${es(san)}`;
 const severityOrder={grave:0,error:1,inacc:2};
 function contextWorstRow(context=queryContext){
@@ -42,11 +45,9 @@ function contextLabel(context=queryContext){
  return context.start===context.end?label(context.start):`${label(context.start)} – ${label(context.end)}`;
 }
 function renderQueryContext(){
- const chip=$('query-context-chip'),text=$('query-context-text');if(!chip||!text)return;
- const meta=contextMove();chip.hidden=!queryContext;
- if(queryContext)text.textContent=`♟ ${contextLabel()}`;
- $('composer-context').textContent=queryContext?`Contexto: ${meta?.label||contextLabel()}`:'Chat general · cualquier jugada';
- $('question').placeholder=queryContext?'Pregunta sobre esta jugada…':'Pregunta sobre la partida…';
+  const meta=contextMove(),chip=$('composer-context');
+  if(chip){chip.textContent=queryContext?`♟ ${meta?.label||contextLabel()} ×`:'Chat general · cualquier jugada';chip.setAttribute('aria-label',queryContext?`Contexto ${meta?.label||contextLabel()}. Pulsa para volver al chat general.`:'Chat general · cualquier jugada');chip.setAttribute('aria-pressed',String(!!queryContext));}
+  $('question').placeholder=queryContext?'Pregunta sobre esta jugada…':'Pregunta sobre la partida…';
 }
 function selectQueryContext(ply,extend=false){
  if(!Number.isInteger(ply)||ply<0||ply>game.moves.length)return;
@@ -55,10 +56,10 @@ function selectQueryContext(ply,extend=false){
  else {contextAnchor=ply;queryContext={start:ply,end:ply};}
  ghostDismissed=false;renderQueryContext();renderTree();resetGhostIdle();refreshGhost();
 }
-function removeQueryContext(){if(!queryContext)return;queryContext=null;contextAnchor=null;recordGhostEvent('context_chip_removed',{texto:$('query-context-text').textContent});ghostDismissed=false;renderQueryContext();renderTree();resetGhostIdle();refreshGhost();$('question').focus();}
+function removeQueryContext(){if(!queryContext)return;const previous=$('composer-context').textContent;queryContext=null;contextAnchor=null;recordGhostEvent('context_chip_removed',{texto:previous});ghostDismissed=false;renderQueryContext();renderTree();resetGhostIdle();refreshGhost();$('question').focus();}
 function promptState(idleMs=Date.now()-ghostActivityAt){
- const active=contextMove(),row=active?.row;
-  return {move:active?.label||'',range:queryContext&&queryContext.start!==queryContext.end?contextLabel():'',rangeMove:active?.label||'',severity:row?severityOf(row):null,idleMs,initialEnabled:specificPromptsSent<3,initialSuggestion:nextGhostSuggestion};
+  const active=contextMove(),row=active?.row;
+   return {move:active?.label||'',range:queryContext&&queryContext.start!==queryContext.end?contextLabel():'',rangeMove:active?.label||'',severity:row?severityOf(row):null,idleMs,initialEnabled:specificPromptsSent<3,initialSuggestion:nextGhostSuggestion};
 }
 function resetGhostIdle(){clearTimeout(ghostTimer);ghostActivityAt=Date.now();ghostTimer=setTimeout(()=>refreshGhost(),4000);}
 function ghostType(text){return $('question').value.trim()?'prefijo':'inicial';}
@@ -76,10 +77,11 @@ function refreshGhost({userEdited=false}={}){
   if(userEdited){ghostDismissed=false;if(input.value.trim())nextGhostSuggestion=null;if(acceptedPromptText!==null&&input.value!==acceptedPromptText)editedAfterAcceptance=true;}
  const atEnd=input.selectionStart===input.value.length&&input.selectionEnd===input.value.length;
  const raw=input.value,completionAllowed=atEnd&&!composing&&!ghostDismissed;
- const suggestion=completionAllowed?PromptSuggest.suggest(raw,promptState()):null;
- const next=suggestion?{type:ghostType(raw),text:suggestion,base:raw}:null;
+  const active=contextMove(),row=active?.row;
+  const suggestion=completionAllowed&&suggestionsEnabled?GhostSuggest.getGhostSuggestion({text:raw,selectedMove:active?.label||'',moveClass:row?severityOf(row):null,tab:state.view==='chain'?'Concatenar':'Aprender',hasAlternative:!!row?.best?.san?.length}):null;
+  const next=suggestion?{type:raw.trim()?'prefijo':'inicial',text:suggestion,base:raw}:null;
  const changed=next&&(!currentGhost||currentGhost.text!==next.text||currentGhost.type!==next.type);
- if(changed)recordGhostEvent('suggestion_shown',{tipo:next.type,texto:next.text});
+  if(changed)recordGhostEvent('ghost_shown',{tipo:next.type,texto:next.text});
  currentGhost=next;
  if(next){
   if(next.type==='prefijo')ghost.innerHTML=`<span class="ghost-prefix">${esc(raw)}</span><span>${esc(next.text)}</span>`;
@@ -93,7 +95,7 @@ function acceptGhost(){
  const input=$('question'),g=currentGhost;
  input.value=(g.type==='inicial'?g.text:g.base+g.text).slice(0,input.maxLength);
  input.focus();input.setSelectionRange(input.value.length,input.value.length);
-  recordGhostEvent('suggestion_accepted',{tipo:g.type,texto:g.text});acceptedPromptText=input.value;editedAfterAcceptance=false;ghostDismissed=true;currentGhost=null;nextGhostSuggestion=null;
+   recordGhostEvent('ghost_accepted',{tipo:g.type,texto:g.text});acceptedPromptText=input.value;editedAfterAcceptance=false;ghostDismissed=true;currentGhost=null;nextGhostSuggestion=null;
  document.querySelector('.send').classList.toggle('ready',!!input.value.trim());refreshGhost();
 }
 const focusPly=()=>state.practice?state.practice.base+1:state.line?state.line.focus:state.cursor;
@@ -122,16 +124,17 @@ function normalizedText(text){return ChatIntents.normalize(text);}
 function intentRow(row){
  if(!row)return null;
  const severity=severityOf(row);
- return {ply:row.ply,label:label(row.ply),evaluation:score(row.played),severity:severity==='grave'?'error grave':severity==='error'?'error':severity==='inacc'?'imprecisión':row.kind||'sin clasificar',bestMove:row.best?.san?.[0]?es(row.best.san[0]):'',bestEvaluation:row.best?score(row.best):'',lossText:loss(row)};
+ return {ply:row.ply,label:label(row.ply),evaluation:score(row.played),severity:severity==='grave'?'error grave':severity==='error'?'error':severity==='inacc'?'imprecisión':row.kind||'sin clasificar',bestMove:row.best?.san?.[0]?es(row.best.san[0]):'',bestEvaluation:row.best?score(row.best):'',bestLine:row.best?.san?.slice(0,5).map(es).join(' '),playedLine:row.played?.san?.slice(0,5).map(es).join(' '),lossText:loss(row)};
 }
-function intentData(context){
+function intentData(context,targetPly=null){
  const rows=report?.rows||[];
  const worst=rows.filter(r=>Number.isFinite(r.loss_cp)).sort((a,b)=>b.loss_cp-a.loss_cp)[0]||report?.ranking?.[0]||null;
- const grave=rows.filter(r=>severityOf(r)==='grave').sort((a,b)=>b.priority-a.priority);
- const selected=context?(contextWorstRow(context)||rows.find(r=>r.ply===context.end)):null;
+ const grave=rows.filter(r=>severityOf(r)).sort((a,b)=>b.priority-a.priority);
+ const selected=context?(contextWorstRow(context)||rows.find(r=>r.ply===context.end)):targetPly?rows.find(r=>r.ply===targetPly):null;
  return {
   worstRow:intentRow(worst),
   graveRows:grave.map(intentRow),
+  rows:rows.map(intentRow),
   selectedRow:intentRow(selected),
   selectedMove:context?contextMove(context)?.label:null
  };
@@ -148,12 +151,13 @@ async function askTaskMock(question,selectedContext=queryContext){
    suggestion:composed.suggestion,source:'Simulación local con respuestas preparadas; no usa IA generativa.'};
   const context=clone({...state,line:null,practice:null,secondary:null});
   added={id:nextThread++,question,answer,context:{...context,queryContext:clone(selectedContext)},ply:selectedContext?targetPly:null};
-  threads.push(added);remember();
+   threads.push(added);if(new URLSearchParams(location.search).get('eyetrack')==='1')recordGhostEvent('assistant_response_shown',{thread_id:added.id});remember();
   state={cursor:selectedContext?targetPly:state.cursor,view:'chain',filter:state.filter,step:0,secondary:added,line:null,practice:null};
   returnLine=returnLearn=null;selected='';
  },'Preparando respuesta…');
- if(!added)return;
- nextGhostSuggestion=added.answer.suggestion;
+  if(!added)return;
+  recordUsefulTurn(added.answer);
+  nextGhostSuggestion=added.answer.suggestion;
  $('question').value='';resetGhostIdle();render();revealSelection();showMobilePanel('right-panel');
  const entry=document.getElementById('t-'+added.id);entry?.scrollIntoView({block:'nearest'});
  if(debugMode)recordGhostEvent('mock_reply',{texto:added.answer.source,intenciones:ChatIntents.detect(question)});
@@ -204,6 +208,18 @@ function chainRow(){if(!report)return null;return currentRow()||report.rows.find
 function chain(){return threads.length?secondary():'';}
 function stepThreads(ply,step,threadId=null){return stepChats.filter(c=>c.ply===ply&&c.step===step&&(threadId===null||c.threadId===threadId));}
 function stepAnswer(c){return `<div class="chat-msg user"><p>${esc(c.question)}</p></div><div class="chat-msg tutor">${(c.answer.paragraphs||[]).map(p=>`<p>${fmt(p)}</p>`).join('')}</div>`;}
+function usefulAnswer(answer){return answer?.supported!==false&&(answer?.paragraphs||[]).length>0&&(answer?.paragraphs||[]).every(p=>!(/no identifiqué|no puedo interpretar|¿qué jugada quieres|indica una jugada/i.test(String(p))));}
+function recordUsefulTurn(answer){turnsSinceUseful++;if(usefulAnswer(answer)){recordGhostEvent('turns_to_useful_answer',{turns:turnsSinceUseful});turnsSinceUseful=0;}}
+function clarificationResolved(thread){const context=thread?.context?.queryContext,intents=ChatIntents.detect(thread?.question||''),q=ChatIntents.normalize(thread?.question||''),asksWorst=/\b(?:error|jugada)\s+mas\s+grave\b|\b(?:peor|mayor)\s+error\b/.test(q);return !!context||((intents.includes('peor_error')||intents.includes('donde_error')||asksWorst)&&!!errorRows().length);}
+function stepOptions(thread,ply,step){
+ if(!suggestionsEnabled)return '';
+ const row=report?.rows.find(r=>r.ply===ply),move=label(ply),options=[];
+ if(row&&severityOf(row))options.push({label:'Explicar este error',question:`¿Por qué ${move} fue un error?`});
+ if(row?.best?.san?.length)options.push({label:'Ver una alternativa',question:`¿Qué alternativa era mejor en ${move}?`});
+ if(row?.best?.san?.length&&options.length<3)options.push({label:'Comparar con el motor',question:`Compara ${move} con la alternativa del motor.`});
+ return options.length?`<div class="question-suggestions" aria-label="Opciones para aclarar este paso">${options.slice(0,3).map(o=>`<button type="button" data-step-option="${esc(o.question)}" data-step="${step}" data-step-ply="${ply}" data-thread="${thread.id}">${esc(o.label)}</button>`).join('')}</div>`:'';
+}
+function clarificationStatus(thread,step){const key=`${thread.id}:${step}`;if(clarificationLogged.has(key))return;clarificationLogged.add(key);recordGhostEvent(clarificationResolved(thread)?'clarification_step_skipped':'clarification_step_shown',{thread_id:thread.id,paso:step+1});}
 function responseSteps(paragraphs){
  return (paragraphs||[]).flatMap(paragraph=>{
   const text=String(paragraph),parts=[];let start=0;
@@ -219,16 +235,16 @@ function responseSteps(paragraphs){
   return parts;
  });
 }
-function stepChat(thread,i){const ply=thread.answer.target_ply||0,list=stepThreads(ply,i,thread.id),pending=pendingChat?.threadId===thread.id&&pendingChat.step===i?pendingChat.question:null;
- return `${list.length||pending?`<div class="step-chat" role="log" aria-live="polite" aria-label="Consultas del paso ${i+1}">${list.map(stepAnswer).join('')}${pending?`<div class="chat-msg user"><p>${esc(pending)}</p></div><div class="chat-msg tutor pending"><p>Consultando…</p></div>`:''}</div>`:''}<form class="step-ask-form" data-ask-step="${i}" data-step-ply="${ply}" data-thread="${thread.id}"><label class="sr-only" for="step-ask-${thread.id}-${i}">Consulta sobre el paso ${i+1}</label><input id="step-ask-${thread.id}-${i}" class="step-ask-input" maxlength="600" autocomplete="off" placeholder="¿Qué quieres aclarar de este paso?"><button type="submit" class="step-ask-send">Preguntar</button></form>`;}
+function stepChat(thread,i){const ply=thread.answer.target_ply||thread.answer.highlightPlys?.[0]||0,list=stepThreads(ply,i,thread.id),pending=pendingChat?.threadId===thread.id&&pendingChat.step===i?pendingChat.question:null,skip=clarificationResolved(thread);clarificationStatus(thread,i);
+  return `${list.length||pending?`<div class="step-chat" role="log" aria-live="polite" aria-label="Consultas del paso ${i+1}">${list.map(stepAnswer).join('')}${pending?`<div class="chat-msg user"><p>${esc(pending)}</p></div><div class="chat-msg tutor pending"><p>Consultando…</p></div>`:''}</div>`:''}${skip?'':`${stepOptions(thread,ply,i)}<form class="step-ask-form" data-ask-step="${i}" data-step-ply="${ply}" data-thread="${thread.id}"><label class="sr-only" for="step-ask-${thread.id}-${i}">Consulta sobre el paso ${i+1}</label><input id="step-ask-${thread.id}-${i}" class="step-ask-input" maxlength="600" autocomplete="off" placeholder="¿Qué quieres aclarar de este paso?"><button type="submit" class="step-ask-send">Preguntar</button></form>`}`;}
 /* Una consulta de paso queda anidada en su respuesta; no crea una rama de jugada. */
 function threadPly(target,base){const has=p=>report.rows.some(r=>r.ply===p);return has(target)?target:has(target-1)?target-1:has(base)?base:report.ranking[0].ply;}
 async function askStep(question,step,ply=0,threadId=null){question=question.trim();if(!question||busy)return;let added=null;pendingChat={ply,step,question,threadId};renderResult();
  try{await action(async()=>{
   let answer;
-  if(taskMockEnabled){const parent=threads.find(t=>t.id===threadId),context=parent?.context.queryContext||null,data=intentData(context);answer=ChatIntents.compose(question,data);answer={target_ply:ply,paragraphs:answer.paragraphs,highlightPlys:answer.highlightPlys};}
-  else {const parent=threads.find(t=>t.id===threadId),context=parent?.context.queryContext;answer=await api('review/query',{question,ply,step,context:context?contextLabel(context):null});}
-  added={id:nextStepChat++,threadId,ply,step,question,answer};stepChats.push(added);renderTree();
+  if(taskMockEnabled){const parent=threads.find(t=>t.id===threadId),context=parent?.context.queryContext||null,data=intentData(context,ply);answer=ChatIntents.compose(question,data);answer={target_ply:ply,paragraphs:answer.paragraphs,highlightPlys:answer.highlightPlys};}
+  else {const parent=threads.find(t=>t.id===threadId),context=parent?.context.queryContext;const move=game.sans[ply-1]?label(ply):'';const stepText=responseSteps(parent?.answer.paragraphs||[])[step]||'';const conversationalContext=`Jugada asociada: ${move}. Seguimiento del paso ${step+1} de «${questionTitle(parent?.question||'').slice(0,80)}». ${stepText.slice(0,180)}`;answer=await api('review/query',{question,ply,step,context:[context?contextLabel(context).slice(0,60):'',conversationalContext].filter(Boolean).join(' | ').slice(0,500)});}
+    added={id:nextStepChat++,threadId,ply,step,question,answer};stepChats.push(added);recordUsefulTurn(answer);if(new URLSearchParams(location.search).get('eyetrack')==='1')recordGhostEvent('assistant_response_shown',{thread_id:added.id,seguimiento:true});renderTree();
  },'Respondiendo dentro del paso…');}
  finally{pendingChat=null;}
  renderResult();const form=$('results').querySelector(`[data-ask-step="${step}"][data-thread="${threadId}"]`),input=form?.querySelector('input');if(input){if(!added)input.value=question;input.focus({preventScroll:true});}
@@ -236,12 +252,17 @@ async function askStep(question,step,ply=0,threadId=null){question=question.trim
 function openThread(t){remember();queryContext=clone(t.context.queryContext||null);contextAnchor=queryContext?.start??null;state={cursor:t.answer.target_ply||state.cursor,view:'chain',filter:state.filter,step:t.context.step||0,secondary:t,line:null,practice:null};returnLine=returnLearn=null;selected='';resetGhostIdle();render();revealSelection();showMobilePanel('right-panel');document.getElementById('t-'+t.id)?.scrollIntoView({block:'nearest'});}
 /* Concatenar muestra cada fragmento de la respuesta como un paso con su propio campo de consulta. */
 function secondary(){
- const selectedThread=state.secondary||threads.at(-1)||null;
- return `<ol class="conversation">${threads.map(t=>{
-  const a=t.answer,on=t===selectedThread,paragraphs=responseSteps(a.paragraphs);
-  const steps=paragraphs.map((paragraph,i)=>`<li class="step active"><div class="step-main"><span class="step-no">${i+1}</span><span><span class="step-heading">Paso ${i+1}</span></span></div><div class="step-details"><p>${fmt(paragraph)}</p>${stepChat(t,i)}</div></li>`).join('');
-  const diagnostic=debugMode&&a.source?`<p class="table-foot">${esc(a.source)}</p>`:'';
-  return `<li id="t-${t.id}" class="conv-item ${on?'selected':''}"><div class="chat-msg user"><p>${esc(questionTitle(t.question))}</p></div><div class="secondary-box"><ol class="steps">${steps}</ol>${diagnostic}</div></li>`;
+  const selectedThread=state.secondary||threads.at(-1)||null;
+  return `<ol class="conversation">${threads.map(t=>{
+   const a=t.answer,on=t===selectedThread,paragraphs=responseSteps(a.paragraphs);
+   const steps=paragraphs.map((paragraph,i)=>`<li class="step active"><div class="step-main"><span class="step-no">${i+1}</span><span><span class="step-heading">Paso ${i+1}</span></span></div><div class="step-details"><p>${fmt(paragraph)}</p>${stepChat(t,i)}</div></li>`).join('');
+   const diagnostic=debugMode&&a.source?`<p class="table-foot">${esc(a.source)}</p>`:'';
+   const row=report?.rows.find(r=>r.ply===a.target_ply),followups=[];
+   if(suggestionsEnabled&&row?.best?.san?.length){followups.push({label:'Ver la alternativa',question:`¿Qué alternativa era mejor en ${label(row.ply)}?`},{label:'Comparar con el motor',question:`Compara ${label(row.ply)} con la alternativa del motor.`});}
+   const next=suggestionsEnabled?nextPending():null;
+   if(next)followups.push({label:`Siguiente error (${label(next.ply)})`,next:true});
+   const followupHtml=followups.length?`<div class="question-suggestions followup-suggestions" aria-label="Consultas de seguimiento">${followups.slice(0,3).map(f=>`<button type="button" ${f.next?`data-followup-next="${next.ply}"`:`data-followup="${esc(f.question)}" data-thread="${t.id}"`}>${esc(f.label)}</button>`).join('')}</div>`:'';
+   return `<li id="t-${t.id}" class="conv-item ${on?'selected':''}"><div class="chat-msg user"><p>${esc(questionTitle(t.question))}</p></div><div class="secondary-box"><ol class="steps">${steps}</ol>${diagnostic}</div>${followupHtml}</li>`;
  }).join('')}</ol>`;
 }
 const inChain=()=>state.view==='chain'&&!state.practice&&!state.line&&!!threads.length;
@@ -256,7 +277,7 @@ function jump(ply,view=state.view,track=true,filter=state.filter){if(track)remem
 /* Chat general: consulta sobre cualquier jugada; cada envío añade una respuesta nueva a la conversación principal. */
 async function ask(question){question=question.trim();if(!question||busy)return;const selectedContext=clone(queryContext),hadObject=PromptSuggest.hasObject(question);recordGhostEvent('prompt_sent',{texto:question,tenia_contexto:!!selectedContext,tenia_objeto:hadObject,editado_tras_aceptar:!!acceptedPromptText&&editedAfterAcceptance});if(hadObject)specificPromptsSent++;acceptedPromptText=null;editedAfterAcceptance=false;ghostDismissed=false;currentGhost=null;clearTimeout(ghostTimer);if(taskMockEnabled){await askTaskMock(question,selectedContext);return;}let added=null;
    await action(async()=>{const currentState=state.secondary?clone(state.secondary.context):clone({...state,line:null,practice:null,secondary:null});const contextLabelForRequest=selectedContext?contextLabel(selectedContext):null;const contextPly=contextTargetPly(selectedContext);const answer=await api('review/query',{question,context:contextLabelForRequest,ply:contextPly,step:state.step});await ensureReport();
-    added={id:nextThread++,question,answer,context:{...currentState,queryContext:selectedContext},ply:selectedContext?threadPly(answer.target_ply,contextPly):null};threads.push(added);remember();
+    added={id:nextThread++,question,answer,context:{...currentState,queryContext:clone(selectedContext)},ply:selectedContext?threadPly(answer.target_ply,contextPly):null};threads.push(added);recordUsefulTurn(answer);if(new URLSearchParams(location.search).get('eyetrack')==='1')recordGhostEvent('assistant_response_shown',{thread_id:added.id});remember();
    state={cursor:selectedContext?answer.target_ply:currentState.cursor,view:'chain',filter:state.filter,step:currentState.step||0,secondary:added,line:null,practice:null};returnLine=returnLearn=null;selected='';
  },'Stockfish contrasta tu consulta. La primera revisión de la partida puede tardar unos minutos…');
   if(!added)return;$('question').value='';resetGhostIdle();render();revealSelection();showMobilePanel('right-panel');const entry=document.getElementById('t-'+added.id);entry?.scrollIntoView({block:'nearest'});typeTutorReply(entry?.querySelector('.secondary-box'));}
@@ -288,7 +309,7 @@ function bind(){
  };
   $('move-subtitle').onclick=e=>{const b=e.target.closest('[data-error-ply]');if(b&&!busy){selectQueryContext(Number(b.dataset.errorPly));showErrorInConcatenar(Number(b.dataset.errorPly));}};
  $('mode-bar').onclick=e=>{if(e.target.closest('[data-exit-mode]'))exitMode();};
-  $('remove-query-context').onclick=removeQueryContext;
+   $('composer-context').onclick=()=>{if(queryContext)removeQueryContext();};
   $('ghost-accept').onclick=acceptGhost;
   $('question').addEventListener('input',()=>{document.querySelector('.send').classList.toggle('ready',!!$('question').value.trim());resetGhostIdle();refreshGhost({userEdited:true});});
   $('question').addEventListener('compositionstart',()=>{composing=true;refreshGhost();});
@@ -297,7 +318,7 @@ function bind(){
   $('question').addEventListener('scroll',syncGhostLayer);
   $('question').addEventListener('keydown',e=>{
    if(e.isComposing||composing)return;
-   if(e.key==='Escape'&&currentGhost){recordGhostEvent('suggestion_dismissed',{tipo:currentGhost.type,texto:currentGhost.text});currentGhost=null;ghostDismissed=true;refreshGhost();return;}
+    if(e.key==='Escape'&&currentGhost){recordGhostEvent('ghost_dismissed',{tipo:currentGhost.type,texto:currentGhost.text});currentGhost=null;ghostDismissed=true;refreshGhost();return;}
    if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('ask-form').requestSubmit();return;}
    if(!['Tab','ArrowRight'].includes(e.key)||!currentGhost)return;
    const input=e.currentTarget;if(input.selectionStart!==input.value.length||input.selectionEnd!==input.value.length)return;
@@ -309,7 +330,7 @@ function bind(){
   $('view-menu').onclick=e=>{const b=e.target.closest('[data-view]');if(!b)return;hideMenu();action(async()=>{remember();if(state.practice&&returnLearn){state=returnLearn.state;returnLine=returnLearn.lineReturn;returnLearn=null;}if(state.line)restoreLine();state.view=b.dataset.view;state.secondary=state.view==='chain'?(threads.at(-1)||null):null;if(state.view==='learn')await ensureReport();render();revealSelection();$('results').scrollTop=0;},state.view==='learn'?'Stockfish está preparando Aprender…':'Abriendo Concatenar…');};
   $('tree').onclick=e=>{if(busy)return;const b=e.target.closest('button');if(!b)return;if(b.dataset.errorPly){selectQueryContext(Number(b.dataset.errorPly),e.shiftKey);showErrorInConcatenar(Number(b.dataset.errorPly));}else if(b.dataset.ply!==undefined){const ply=Number(b.dataset.ply);selectQueryContext(ply,e.shiftKey);jump(ply);}else if(b.dataset.thread){const t=threads.find(t=>t.id===Number(b.dataset.thread));{openThread(t);return;}remember();state={cursor:t.answer.target_ply,view:'chain',filter:state.filter,step:t.context.step,secondary:t,line:null,practice:null};returnLine=returnLearn=null;render();revealSelection();showMobilePanel('right-panel');}else if(b.hasAttribute('data-back-line'))restoreLine();};
  $('board').onclick=e=>{const b=e.target.closest('[data-square]');if(b)square(b.dataset.square);};
-   $('results').onclick=e=>{if(busy||e.target.closest('a,summary'))return;const filter=e.target.closest('[data-filter]');if(filter){state.filter=filter.dataset.filter;renderResult();$('results').querySelector(`[data-filter="${state.filter}"]`).focus({preventScroll:true});return;}const toggle=e.target.closest('[data-toggle-reviewed]');if(toggle){toggleReviewed(Number(toggle.dataset.toggleReviewed));renderTree();renderResult();return;}const pending=e.target.closest('[data-next-pending]');if(pending){const row=nextPending();if(row)jump(row.ply,'chain');return;}const preview=e.target.closest('[data-preview]');if(preview){action(()=>previewSuggestion(Number(preview.dataset.preview)));return;}const row=e.target.closest('[data-jump]');if(row){jump(Number(row.dataset.jump),'chain');return;}const b=e.target.closest('button');if(!b)return;
+    $('results').onclick=e=>{if(busy||e.target.closest('a,summary'))return;const option=e.target.closest('[data-step-option]');if(option){recordGhostEvent('option_clicked',{texto:option.textContent.trim(),paso:Number(option.dataset.step)+1});askStep(option.dataset.stepOption,Number(option.dataset.step),Number(option.dataset.stepPly),Number(option.dataset.thread));return;}const follow=e.target.closest('[data-followup]');if(follow){recordGhostEvent('followup_clicked',{texto:follow.textContent.trim()});const parent=threads.find(t=>t.id===Number(follow.dataset.thread));queryContext=clone(parent?.context.queryContext||{start:parent?.answer.target_ply||0,end:parent?.answer.target_ply||0});contextAnchor=queryContext.start;renderQueryContext();ask(follow.dataset.followup);return;}const nextFollow=e.target.closest('[data-followup-next]');if(nextFollow){recordGhostEvent('followup_clicked',{texto:nextFollow.textContent.trim()});const target=Number(nextFollow.dataset.followupNext),nextButton=$('progress-action').querySelector('[data-next-pending]');if(nextButton&&nextPending()?.ply===target)nextButton.click();else{const row=report?.rows.find(r=>r.ply===target);if(row){selectQueryContext(row.ply);showErrorInConcatenar(row.ply);}}return;}const filter=e.target.closest('[data-filter]');if(filter){state.filter=filter.dataset.filter;renderResult();$('results').querySelector(`[data-filter="${state.filter}"]`).focus({preventScroll:true});return;}const toggle=e.target.closest('[data-toggle-reviewed]');if(toggle){toggleReviewed(Number(toggle.dataset.toggleReviewed));renderTree();renderResult();return;}const pending=e.target.closest('[data-next-pending]');if(pending){const row=nextPending();if(row)jump(row.ply,'chain');return;}const preview=e.target.closest('[data-preview]');if(preview){action(()=>previewSuggestion(Number(preview.dataset.preview)));return;}const row=e.target.closest('[data-jump]');if(row){jump(Number(row.dataset.jump),'chain');return;}const b=e.target.closest('button');if(!b)return;
   if(b.dataset.chatLine){const [id,j]=b.dataset.chatLine.split(':').map(Number);action(()=>openLine(stepChats.find(c=>c.id===id).answer.lines[j]));return;}
   if(b.dataset.openThread){openThread(threads.find(t=>t.id===Number(b.dataset.openThread)));return;}
   if(b.dataset.chainFrom){const t=threads.find(t=>t.id===Number(b.dataset.chainFrom));remember();state={cursor:t.ply,view:'chain',filter:state.filter,step:0,secondary:null,line:null,practice:null,from:t.id};returnLine=returnLearn=null;selected='';render();revealSelection();$('results').scrollTop=0;return;}

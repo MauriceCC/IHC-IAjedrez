@@ -397,7 +397,7 @@ html.hc .result-area a,html.hc .ext-link{text-decoration:underline}
   <section class="panel tree-panel" aria-label="Árbol de jugadas">
     <div class="panel-header"><div class="tree-heading"><h2 class="panel-title">Jugadas y variantes</h2><details class="download-menu"><summary title="Descargar la partida o el tablero" aria-label="Descargar la partida o el tablero"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span class="download-label">Descargar</span></summary><div class="download-options"><button type="button" data-download="pgn">Partida (.pgn)</button><button type="button" data-download="png">Tablero actual (.png)</button></div></details></div><span class="subtle">5 min · 0–1</span></div>
     <div class="tree-scroll" tabindex="0" role="region" aria-label="Jugadas y variantes desplazables">
-      <nav aria-label="Seleccionar jugada" class="tree-list" id="tree"></nav>
+      <nav aria-label="Seleccionar jugada" class="tree-list" id="tree" data-aoi="lista"></nav>
     </div>
   </section>
   <section class="panel board-panel" aria-label="Tablero de ajedrez">
@@ -405,7 +405,7 @@ html.hc .result-area a,html.hc .ext-link{text-decoration:underline}
     <div id="progress" class="progress-wrap" role="group" aria-label="Errores por tipo" hidden></div>
     <div class="board-main">
       <div class="board-info"><div class="player"><span class="player-icon black" aria-hidden="true">♟</span><span><span class="player-name">santoshglklklk</span> <span class="player-meta">· 804</span></span></div><span class="subtle">26 oct. 2026</span></div>
-      <div class="board-frame"><div class="ranks" aria-hidden="true"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div><div class="chessboard" id="board" role="group" aria-label="Posición de ajedrez luego de la jugada seleccionada"></div><div class="files" aria-hidden="true"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div></div>
+      <div class="board-frame"><div class="ranks" aria-hidden="true"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div><div class="chessboard" id="board" data-aoi="tablero" role="group" aria-label="Posición de ajedrez luego de la jugada seleccionada"></div><div class="files" aria-hidden="true"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div></div>
       <div id="board-mode-hint" class="board-mode-hint" hidden></div>
       <div class="board-info"><div class="player"><span class="player-icon" aria-hidden="true">♙</span><span><span class="player-name">Mauricio0120</span> <span class="player-meta">· 783</span></span></div><span class="subtle">Vista desde blancas</span></div>
     </div>
@@ -418,10 +418,10 @@ html.hc .result-area a,html.hc .ext-link{text-decoration:underline}
       <div id="progress-action" class="progress-action"></div>
       <nav id="crumbs" class="crumbs" aria-label="Ruta de navegación"></nav>
       <h2 id="result-title" class="sr-only"></h2></div>
-    <div id="results" class="result-area" tabindex="0" role="region" aria-labelledby="result-title" aria-live="polite" aria-atomic="false"></div>
-    <form class="composer" id="ask-form">
-      <div class="composer-top"><label class="composer-label" for="question">Tu consulta</label><span class="composer-context" id="composer-context">Chat general · cualquier jugada</span></div>
-      <div class="compose-controls"><div class="question-editor"><div id="query-context-chip" class="query-context" hidden><span id="query-context-text"></span><button id="remove-query-context" type="button" aria-label="Quitar contexto de la jugada">×</button></div><div class="question-input-wrap"><div id="autocomplete-ghost" class="autocomplete-ghost" aria-hidden="true"></div><textarea id="question" class="question" rows="1" maxlength="6000" required aria-describedby="ghost-help" placeholder="Pregunta sobre la partida…"></textarea></div><div id="ghost-controls" class="ghost-controls"><span>Completar sugerencia: <kbd>Tab</kbd></span><button id="ghost-accept" type="button">Usar sugerencia</button></div></div><button class="send" type="submit">Enviar consulta</button></div>
+    <div id="results" class="result-area" data-aoi="respuesta" tabindex="0" role="region" aria-labelledby="result-title" aria-live="polite" aria-atomic="false"></div>
+    <form class="composer" id="ask-form" data-aoi="entrada">
+      <div class="composer-top"><label class="composer-label" for="question">Tu consulta</label><button type="button" class="composer-context" id="composer-context" aria-pressed="false" style="border:0;cursor:pointer;font-family:inherit">Chat general · cualquier jugada</button></div>
+      <div class="compose-controls"><div class="question-editor"><div class="question-input-wrap"><div id="autocomplete-ghost" class="autocomplete-ghost" aria-hidden="true"></div><textarea id="question" class="question" rows="1" maxlength="6000" required aria-describedby="ghost-help" placeholder="Pregunta sobre la partida…"></textarea></div><div id="ghost-controls" class="ghost-controls"><span>Completar sugerencia: <kbd>Tab</kbd></span><button id="ghost-accept" type="button">Usar sugerencia</button></div></div><button class="send" type="submit">Enviar consulta</button></div>
       <span id="ghost-help" class="sr-only" aria-live="polite"></span>
       <div id="notice" class="notice" role="status"></div>
       <p class="composer-tip">Stockfish calcula; las explicaciones son plantillas revisadas. Pulsa <kbd>/</kbd> para escribir.</p>
@@ -449,8 +449,14 @@ html.hc .result-area a,html.hc .ext-link{text-decoration:underline}
 <script src="/static/evaluation-ui.js?v=evaluar-1"></script>
 <script src="/static/ihc-ui.js?v=contadores-1"></script>
 <script src="/static/prompt-suggestions.js?v=prompt-v1"></script>
+<script src="/static/ghost-suggestions.js?v=ghost-v1"></script>
 <script src="/static/chat-intents.js?v=intents-v1"></script>
 <script src="/static/review.js?v=prompt-v1"></script>
 <script src="/static/download-study.js"></script>
+<script>
+if(new URLSearchParams(location.search).get('eyetrack')==='1'){
+ const core=document.createElement('script');core.src='/static/eyetrack-core.js';core.onload=()=>{const gaze=document.createElement('script');gaze.src='/static/eyetrack.js';document.body.append(gaze);};document.body.append(core);
+}
+</script>
 </body>
 </html>

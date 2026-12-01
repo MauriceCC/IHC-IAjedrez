@@ -4,52 +4,69 @@
  if(typeof module==='object'&&module.exports)module.exports=api;
  if(root)root.ChatIntents=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
- const normalize=text=>String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[¿?¡!.,;:()[\]{}"']/g,' ').replace(/\s+/g,' ').trim();
+ const normalize=text=>String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+  .replace(/[¿?¡!.,;:()[\]{}"']/g,' ').replace(/\s+/g,' ').trim();
  const rules=[
-  {id:'peor_error',re:/\bpeor\b|\bcometid[oa]s?\b|\bcual fue el error\b/},
   {id:'valor_piezas',re:/\b(?:valor|valen|vale)\b[^?]*\b(?:pieza|piezas)\b|\b(?:pieza|piezas)\b[^?]*\b(?:valor|valen|vale)\b/},
-  {id:'que_mirar',re:/\b(?:mirar primero|revisar primero|criterios)\b/},
-  {id:'donde_error',re:/\b(?:donde me equivoque|no recuerdo|no se donde)\b/},
-  {id:'por_que_error',re:/\bpor que\b[^.]*\b(?:error|grave|mala|incorrecta?)\b/},
-  {id:'alternativa',re:/\b(?:que debi jugar|en lugar de|otra jugada|y si)\b/}
+  {id:'donde_error',re:/\b(?:donde me equivoque|no recuerdo|no se donde|en que jugada falle)\b/},
+  {id:'peor_error',re:/\b(?:peor|mayor)\b[^?]*\b(?:error|jugada|falle|falla)\b|\b(?:cual fue|identifica|resume)\b[^?]*\berrores?\b|\bcometid[oa]s?\b/},
+  {id:'por_que_error',re:/^(?:(?:y )?por que|porque|explica eso|que significa)\b|\b(?:por que|porque)\b[^?]*\b(?:error|grave|mala|incorrecta?|perdi|perdio|debil|blunder)\b|\b(?:que paso|que causa)\b[^?]*\b(?:error|jugada)\b/},
+  {id:'alternativa',re:/\b(?:que debi jugar|que podia jugar|en lugar de|otra jugada|alternativa|mejor jugada|y si)\b/},
+  {id:'continuacion',re:/\b(?:y despues|que paso despues|como sigue|continuacion|que respondio|que podia hacer el rival)\b/},
+  {id:'evaluacion',re:/\b(?:evaluacion|ventaja|quien esta mejor|quien gana|como queda)\b/},
+  {id:'que_mirar',re:/\b(?:mirar primero|revisar primero|criterios|en que me fijo|como analizar)\b/},
  ];
  function detect(text){
   const q=normalize(text),found=[];
   for(const rule of rules){const m=rule.re.exec(q);if(m)found.push({id:rule.id,index:m.index});}
   return found.sort((a,b)=>a.index-b.index||rules.findIndex(r=>r.id===a.id)-rules.findIndex(r=>r.id===b.id)).map(x=>x.id);
  }
+ function findMove(text,data){
+  const q=normalize(text),rows=data.rows||[];
+  const candidates=rows.filter(row=>row.label).sort((a,b)=>String(b.label).length-String(a.label).length);
+  return candidates.find(row=>q.includes(normalize(row.label)))||null;
+ }
  function compose(text,data={}){
   const intents=detect(text),out={intents,paragraphs:[],highlightPlys:[],suggestion:null};
-  const worst=data.worstRow,selected=data.selectedRow||worst;
-  const move=row=>row?.label||row?.move||'';
+  const explicit=findMove(text,data),selected=explicit||data.selectedRow||null,worst=data.worstRow;
+  const move=row=>row?.label||row?.move||'esta jugada';
   const evaluation=row=>row?.evaluation||row?.eval||'no disponible';
   const severity=row=>row?.severity||row?.kind||'sin clasificar';
   const best=row=>row?.bestMove||row?.best?.san?.[0]||'';
-  for(const id of intents){
-   if(id==='peor_error'&&worst){
-    out.paragraphs.push(`El peor fue ${move(worst)} (evaluación ${evaluation(worst)}, ${severity(worst)}).`,'Lo resalté en la lista.');
-    out.highlightPlys.push(worst.ply);out.suggestion=`¿Qué amenaza dejó ${move(worst)}?`;
-   }else if(id==='peor_error')out.paragraphs.push('No encuentro una jugada clasificada en esta partida para identificar el peor error.');
-   else if(id==='valor_piezas')out.paragraphs.push('Peón 1, caballo y alfil 3, torre 5, dama 9.');
-   else if(id==='que_mirar'){
-    out.paragraphs.push('Antes de mover, mira si pierdes material, si tu rey queda expuesto y si el rival amenaza alguna de tus piezas.');
-    if(data.selectedMove)out.suggestion=`¿Cómo aplico eso a ${data.selectedMove}?`;
-   }else if(id==='donde_error'){
-    const graveRows=data.graveRows||[];
-    if(graveRows.length){out.paragraphs.push(`Stockfish marca como graves estas jugadas: ${graveRows.map(move).join(', ')}.`,'Las resalté en la lista.');out.highlightPlys.push(...graveRows.map(r=>r.ply));}
-    else out.paragraphs.push('No hay jugadas marcadas como errores graves en el análisis de esta partida.');
-   }else if(id==='por_que_error'&&selected){
-    const candidate=best(selected);
-    out.paragraphs.push(`${move(selected)} fue ${severity(selected)}: la evaluación cae ${selected.lossText||'respecto a la mejor continuación'}${candidate?`, y la alternativa principal era ${candidate}`:''}.`);
-   }else if(id==='por_que_error')out.paragraphs.push('Selecciona una jugada con el chip de contexto para explicar por qué fue un error.');
-   else if(id==='alternativa'&&selected){
-    const candidate=best(selected);
-    out.paragraphs.push(candidate?`En lugar de ${move(selected)}, la alternativa principal era ${candidate} (evaluación ${selected.bestEvaluation||'según el análisis'}).`:`La partida no incluye una alternativa calculada para ${move(selected)}.`);
-   }else if(id==='alternativa')out.paragraphs.push('Selecciona una jugada con el chip de contexto para comparar una alternativa.');
+  const rows=data.graveRows||[];
+  if(!intents.length){
+   if(selected)out.paragraphs.push(`Identifiqué ${move(selected)}. ¿Quieres que revise la evaluación, la alternativa del motor o por qué cambia la posición?`);
+   else out.paragraphs.push('No identifiqué qué aspecto de la partida preguntas. ¿Te refieres a una jugada concreta, a una alternativa o a la evaluación?');
+   return out;
   }
-  if(!out.paragraphs.length)out.paragraphs.push('Para eso no tengo una explicación preparada todavía. Puedo ayudarte con el peor error de la partida, el valor de las piezas o qué revisar en una jugada.');
+  for(const id of intents){
+   if(id==='valor_piezas')out.paragraphs.push('Valor material orientativo: peón 1, caballo 3, alfil 3, torre 5 y dama 9. El rey no se valora en puntos porque su pérdida termina la partida.');
+   else if(id==='donde_error'||id==='peor_error'){
+    const list=id==='donde_error'?rows:(worst?[worst]:[]);
+    if(list.length){out.paragraphs.push(id==='donde_error'?`Las mayores caídas clasificadas en este análisis son: ${list.slice(0,4).map(r=>`${move(r)} (${r.lossText||severity(r)})`).join('; ')}.`:`La mayor caída estimada fue ${move(worst)}: ${worst.lossText||'la evaluación cambió tras la jugada'}; la mejor candidata era ${best(worst)||'distinta a la jugada realizada'}.`);out.highlightPlys.push(...list.map(r=>r.ply).filter(Number.isInteger));if(id==='peor_error')out.suggestion=`¿Por qué ${move(worst)} fue la mayor caída?`;}
+    else out.paragraphs.push('Todavía no hay análisis de motor disponible para ordenar los errores; no puedo señalar una jugada concreta sin esa evidencia.');
+   }else if(id==='por_que_error'){
+    if(!selected)out.paragraphs.push('¿Qué jugada quieres explicar? Indica su número (por ejemplo, 19. Tf3) o selecciónala con el chip de contexto.');
+    else {const candidate=best(selected),detail=selected.lossText?`la evaluación empeoró aproximadamente ${selected.lossText}`:`el análisis la clasifica como ${severity(selected)}`;out.paragraphs.push(`${move(selected)}: ${detail}${candidate?`. La candidata principal era ${candidate}${selected.bestEvaluation?` (evaluación ${selected.bestEvaluation})`:''}`:''}.`);if(selected.bestLine)out.paragraphs.push(`La continuación candidata era ${selected.bestLine}. Es una línea de búsqueda, no una secuencia forzada.`);}
+   }else if(id==='alternativa'){
+    if(!selected)out.paragraphs.push('¿En qué jugada buscas una alternativa? Indica el número o selecciónala con el chip de contexto.');
+    else {const candidate=best(selected);out.paragraphs.push(candidate?`En ${move(selected)}, la alternativa mejor puntuada fue ${candidate}${selected.bestEvaluation?` (${selected.bestEvaluation})`:''}.`:`No tengo una variante candidata guardada para ${move(selected)}.`);if(selected.bestLine)out.paragraphs.push(`Línea del motor: ${selected.bestLine}. La búsqueda es limitada; no demuestra que sea la única opción.`);}
+   }else if(id==='continuacion'){
+    if(!selected)out.paragraphs.push('¿Después de qué jugada? Indica el número o selecciónala con el chip de contexto para mostrar la continuación correspondiente.');
+    else if(selected.playedLine)out.paragraphs.push(`Después de ${move(selected)}, la continuación de la partida/análisis que tengo es: ${selected.playedLine}. La línea no implica que cada respuesta sea forzada.`);
+    else out.paragraphs.push(`Tengo identificada ${move(selected)}, pero no una continuación completa para esta respuesta. Puedo comparar su alternativa principal.`);
+   }else if(id==='evaluacion'){
+    if(!selected)out.paragraphs.push('Indica una jugada o selecciónala con el chip para consultar una evaluación concreta.');
+    else out.paragraphs.push(`Tras ${move(selected)}, la evaluación registrada es ${evaluation(selected)} (${severity(selected)}). Las puntuaciones son orientativas y dependen de la profundidad de búsqueda.`);
+   }else if(id==='que_mirar'){
+    out.paragraphs.push('Antes de mover, comprueba jaques, capturas y amenazas de ambos lados; después revisa piezas indefensas, seguridad del rey y cambios de material.');
+    if(selected)out.paragraphs.push(`En ${move(selected)} puedo contrastar la candidata del motor: ${best(selected)||'no hay candidata guardada'}.`);
+   }
+  }
   out.highlightPlys=[...new Set(out.highlightPlys)];
+  if(selected&&!out.suggestion)out.suggestion=`¿Quieres ver la línea de ${move(selected)}?`;
+  else if(data.selectedMove&&!out.suggestion)out.suggestion=`¿Cómo aplico eso a ${data.selectedMove}?`;
   return out;
  }
- return {normalize,detect,compose};
+ return {normalize,detect,compose,findMove};
 });

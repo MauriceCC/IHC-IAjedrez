@@ -87,11 +87,24 @@ La descripción suministrada de los artículos orienta la interacción; no equiv
 
 `review.py`: análisis, comparación de candidatas y consultas del recorrido. `static/review.js`: comportamiento del diseño aprobado. `static/`: interfaz sin framework. `app.py`: validación, motor y tutor. El navegador no determina legalidad ni aporta evaluaciones confiables. Los textos generados se escapan. Stockfish usa un proceso acotado y un bloqueo para evitar cálculos simultáneos.
 
+## Estudio local de mirada (opcional)
+
+La función solo se activa en el análisis con `?eyetrack=1` (por ejemplo, `http://127.0.0.1:8765/?eyetrack=1&pid=TEST&debug=1&aoi=1`). Solicita consentimiento antes de pedir la cámara; sin ese parámetro no carga WebGazer. Necesita HTTPS o `localhost`/`127.0.0.1`. Mide zonas grandes, no elementos individuales. El video se procesa en el navegador, no se guarda ni se transmite. La descarga JSON/CSV aparece en el panel Eye tracking de `?debug=1`; el overlay AOI requiere además `&aoi=1`. `Ctrl+Shift+K` recalibra y, con `?debug=1&heatmap=1`, la tecla `H` apaga/enciende el mapa.
+
+WebGazer.js **3.5.3** está incluido localmente en `static/vendor/` para uso sin internet, con licencia **GNU GPL v3 o posterior** (`static/vendor/WEBGAZER-LICENSE.md`). Sus recursos de MediaPipe Face Mesh también se incluyen localmente (licencia Apache-2.0 en `static/vendor/mediapipe/LICENSE-2.0.txt`). No hay llamadas del eye tracking a servicios externos: sus recursos se sirven desde este servidor local. Los datos se mantienen en memoria y se respaldan periódicamente en el `localStorage` de este navegador; expórtalos con regularidad.
+
+Pruebas de las funciones puras de eye tracking: `node --test tests/test_eyetrack.js`. Prueba manual sugerida: visita `/?eyetrack=1&pid=TEST&debug=1&aoi=1`, acepta, calibra, valida y comprueba los cuatro rectángulos, la descarga JSON y el CSV.
+
 ```powershell
 .venv/Scripts/python -m pip install -r requirements-dev.txt
 .venv/Scripts/python -m pytest -q
 node --check static/app.js
+node --check static/eyetrack.js
+node --test tests/test_eyetrack.js
+node --test tests/test_ghost_suggestions.js
 ```
+
+Autocompletado y opciones conversacionales: activados por defecto. Para el grupo sin ayuda, abre `/?game=mauricio&suggestions=0` (añade el `game` que quieras). Prueba manual de Tab, Escape, envío y contexto: [tests/MANUAL_GHOST.md](tests/MANUAL_GHOST.md). Los eventos se consultan en memoria con `window.__ghostLog.events` o se exportan con `window.__ghostLog.export()`; se respaldan opcionalmente en `localStorage`.
 
 Verificación del recorrido principal:
 

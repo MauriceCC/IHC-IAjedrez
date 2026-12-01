@@ -226,15 +226,39 @@ def query(path, question, ply):
             target = row['ply']
             paragraphs.append('He comparado las 19 jugadas de blancas con Stockfish. Las mayores caídas estimadas de esta revisión son: ' + '; '.join(row_text(r) for r in report['ranking'][:3]))
             paragraphs.append('La conversación previa destacaba 9. Cd2 como primer error importante. La revisión también detecta una caída anterior en 7. Ag3; no conviene copiar esa conclusión sin matizarla.')
-        elif re.search(r'jugada|posicion|error|mejor|alternativa|amenaza|por que|consejo', q) and ply in rows:
+        elif re.search(r'jugada|posicion|error|mejor|alternativa|amenaza|por que|porque|consejo|despues|continua|evaluacion|que paso', q) and ply in rows:
             row = rows[ply]
-            paragraphs.append('Esta respuesta se limita a la comparación calculada de la jugada seleccionada; no valida todas las afirmaciones posibles de la pregunta.')
         else:
             supported = False
             row = None
             paragraphs = ['No puedo interpretar esa consulta con el tutor de este recorrido. Puedes preguntar «¿Cuál fue mi error en esta partida?», «¿Fue 9. Nd2 el primer error?», «¿Era mejor 9. Qf3?» o «¿Era mate después de 19…Rd2+?». No he validado la afirmación de tu pregunta.']
         if row:
-            paragraphs.append(row_text(row))
+            compact = q.strip()
+            asks_why = re.search(r'\b(por que|porque|causa|motivo|que paso)\b', compact)
+            asks_plan = re.search(r'\bplan\b', compact)
+            asks_alternative = re.search(r'\b(alternativa|en lugar de|deb[ií] jugar|mejor jugada|que jugar)\b', compact)
+            asks_followup = re.search(r'\b(despues|continua|continuacion|que respondio|que responde)\b', compact)
+            asks_eval = re.search(r'\b(evaluacion|ventaja|quien gana|quien esta mejor)\b', compact)
+            candidate = spanish(row['best']['san'][0]) if row['best']['san'] else 'sin continuación candidata'
+            if asks_plan:
+                paragraphs.append(f'No puedo determinar la intención de {row["label"]} solo a partir de la jugada. La candidata principal calculada por Stockfish fue {candidate} ({score_text(row["best"])}); eso compara posiciones, no demuestra qué plan buscabas.')
+                if len(row['best']['san']) > 1:
+                    paragraphs.append('Línea candidata: ' + ' '.join(spanish(s) for s in row['best']['san'][:5]) + '. La búsqueda es limitada; puede haber otras jugadas razonables.')
+            elif asks_why:
+                paragraphs.append(f'{row["label"]}: {row["kind"].lower()}; la evaluación cambió de {score_text(row["best"])} con {candidate} a {score_text(row["played"])} con la jugada de la partida. La pérdida estimada es {row["loss_cp"]/100:.2f} peones.' if row['loss_cp'] is not None else f'{row["label"]}: {row["kind"]}. La mejor línea calculada comienza con {candidate}; las puntuaciones indican mate, no una pérdida numérica de peones.')
+                if len(row['best']['san']) > 1:
+                    paragraphs.append('Continuación candidata: ' + ' '.join(spanish(s) for s in row['best']['san'][:5]) + '. Es una variante del motor, no una secuencia forzada.')
+            elif asks_alternative:
+                paragraphs.append(f'En {row["label"]}, la candidata principal es {candidate} ({score_text(row["best"])}), frente a {score_text(row["played"])} en la jugada realizada.')
+                if row['best']['san']:
+                    paragraphs.append('Línea candidata: ' + ' '.join(spanish(s) for s in row['best']['san'][:5]) + '. La búsqueda es limitada; puede haber otras jugadas razonables.')
+            elif asks_followup:
+                line_san = row['played']['san'][:5] or row['best']['san'][:5]
+                paragraphs.append(f'Después de {row["label"]}, la continuación calculada comienza: ' + ' '.join(spanish(s) for s in line_san) + '. No significa que todas las respuestas sean forzadas.')
+            elif asks_eval:
+                paragraphs.append(f'Tras {row["label"]}, la evaluación de la jugada realizada es {score_text(row["played"])}; la candidata principal daba {score_text(row["best"])}. Son valores desde la perspectiva de blancas y de una búsqueda limitada.')
+            else:
+                paragraphs.append(row_text(row))
             if target == 17:
                 paragraphs.append('9…Dxg3+ es legal y ocurrió. 10. Re2 era la única respuesta legal al jaque; eso explica la pérdida del derecho a enrocar. Sin embargo, 7. Ag3 también merece revisión antes de llamar a 9. Cd2 el primer error.')
             if target == 37:

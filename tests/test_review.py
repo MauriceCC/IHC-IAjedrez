@@ -125,3 +125,26 @@ def test_practice_real_engine_and_illegal_move(real_evidence):
     assert result['loss_cp'] is not None
     with pytest.raises(ValueError):
         review.practice(path, moves, 'd1d8')
+
+
+def test_natural_followup_uses_explicit_move_and_returns_variation(monkeypatch):
+    best = {'cp_white': 80, 'mate_white': None, 'depth': 19,
+            'pv': ['d2d4', 'd7d5'], 'san': ['d4', 'd5']}
+    played = {'cp_white': 20, 'mate_white': None, 'depth': 19,
+              'pv': ['g1f3', 'd7d5'], 'san': ['Nf3', 'd5']}
+    row = {'ply': 19, 'label': '10. Cf3', 'san': 'Nf3', 'kind': 'Error',
+           'loss_cp': 60, 'best': best, 'played': played}
+    monkeypatch.setattr(review, 'analyze_game', lambda _path: {
+        'rows': [row], 'ranking': [row], 'engine': 'test', 'generated_at': 'now'
+    })
+
+    answer = review.query('unused', '¿Por qué 10. Cf3? Contexto del chip: 19. Tf3', 37)
+    assert answer['target_ply'] == 19
+    assert answer['supported']
+    assert '10. Cf3' in ' '.join(answer['paragraphs'])
+    assert '0.60 peones' in ' '.join(answer['paragraphs'])
+    assert 'd4 d5' in ' '.join(answer['paragraphs'])
+    answer = review.query('unused', '¿Qué plan buscaba 10. Cf3 y había algo mejor?', 19)
+    assert answer['supported']
+    assert 'No puedo determinar la intención' in ' '.join(answer['paragraphs'])
+    assert 'd4' in ' '.join(answer['paragraphs'])

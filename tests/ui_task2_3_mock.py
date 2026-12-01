@@ -23,7 +23,7 @@ with sync_playwright() as p:
             expect(active.locator('.step')).not_to_have_count(0)
             expect(active.locator('.step-ask-form')).to_have_count(active.locator('.step').count())
             assert active.locator('a, summary, select').count() == 0
-        expect(page.locator('.conv-item.selected .secondary-box')).to_contain_text('Para eso no tengo una explicación preparada todavía.')
+        expect(page.locator('.conv-item.selected .secondary-box')).to_contain_text('No identifiqué qué aspecto de la partida preguntas.')
     assert not errors, errors
     browser.close()
     print('PASS: task2 and plan0 mocks use concise, non-clickable intent responses.')

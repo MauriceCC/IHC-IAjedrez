@@ -110,8 +110,25 @@ def query(path, question, ply):
             if topic:
                 paragraphs.extend([topic['title'], 'Respuesta anterior: ' + topic['original'],
                                    'Tu observación: ' + topic['user'], 'Revisión didáctica: ' + topic['explanation']])
-            paragraphs.append('Evidencia Stockfish: ' + core.row_text(row) +
-                              f' Profundidades alcanzadas: {row["best"]["depth"]}/{row["played"]["depth"]}.')
+            asks_why = re.search(r'\b(por que|porque|causa|motivo|que paso)\b', q)
+            asks_alternative = re.search(r'\b(alternativa|en lugar de|que jugar|deb[ií] jugar|mejor jugada)\b', q)
+            asks_followup = re.search(r'\b(despues|continua|continuacion|que respondio|que responde)\b', q)
+            asks_eval = re.search(r'\b(evaluacion|ventaja|quien gana|quien esta mejor)\b', q)
+            candidate = core.spanish(row['best']['san'][0]) if row['best']['san'] else 'sin continuación candidata'
+            if asks_why and row['loss_cp'] is not None:
+                paragraphs.append(f'Evidencia Stockfish: {row["label"]} pierde aproximadamente {row["loss_cp"]/100:.2f} peones frente a {candidate}; la evaluación cambia de {core.score_text(row["best"])} a {core.score_text(row["played"])}. Búsqueda limitada, no prueba por sí sola una causa táctica única.')
+            elif asks_why:
+                paragraphs.append(f'Evidencia Stockfish: {row["label"]} permite/cambia una línea de mate. La mejor candidata empieza con {candidate}; no corresponde expresar esta diferencia como peones.')
+            elif asks_alternative:
+                paragraphs.append(f'Evidencia Stockfish: para {row["label"]}, la candidata principal es {candidate} ({core.score_text(row["best"])}), frente a {core.score_text(row["played"])} en la jugada realizada.')
+            elif asks_followup:
+                line_san = row['played']['san'][:5] or row['best']['san'][:5]
+                paragraphs.append(f'Después de {row["label"]}, la continuación calculada es ' + ' '.join(core.spanish(s) for s in line_san) + '. No significa que cada respuesta sea forzada.')
+            elif asks_eval:
+                paragraphs.append(f'Tras {row["label"]}, la jugada realizada se evalúa en {core.score_text(row["played"])}; la candidata principal, en {core.score_text(row["best"])}. Perspectiva blanca y búsqueda limitada.')
+            else:
+                paragraphs.append('Evidencia Stockfish: ' + core.row_text(row) +
+                                  f' Profundidades alcanzadas: {row["best"]["depth"]}/{row["played"]["depth"]}.')
             lines.extend([dict(base=target-1, moves=row['best']['pv'], name=f'{row["label"]}: candidata del motor'),
                           dict(base=target-1, moves=row['played']['pv'], name=f'{row["label"]}: respuesta a tu jugada')])
             if target == 31 and row['played']['pv'][1:2] == ['c8c3']:

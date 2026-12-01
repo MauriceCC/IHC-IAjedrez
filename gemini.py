@@ -104,13 +104,32 @@ def query(path, question, ply):
         target=report['ranking'][0]['ply']
         paragraphs=[LESSONS[0], 'Stockfish compara las 34 decisiones blancas. Mayores pérdidas estimadas: '+ '; '.join(core.row_text(r) for r in report['ranking'][:3]), 'También se verifican 13…Cc5 y 25…Dxg5, porque la conversación juzga esas decisiones negras. Las anotaciones $2, $4 y $9 no se adoptan como conclusiones del motor.']
     else:
+        matched=next((r for r in rows.values() if re.search(
+            r'(?<!\d)'+str((r['ply']+1)//2)+r'\s*\.?\s*(?:'+re.escape(r['san'].lower())+'|'+re.escape(core.spanish(r['san']).lower())+r')(?!\w)',q)),None)
         match=re.search(r'(?:jugada\s+)?\b(\d{1,2})\s*\.?\s*(?:[a-z]|$)',q)
-        candidate=int(match[1])*2-1 if match else ply
-        if candidate in rows and re.search(r'jugada|ocurr|alternativa|\d',q):
+        candidate=matched['ply'] if matched else int(match[1])*2-1 if match else ply
+        if candidate in rows and re.search(r'jugada|ocurr|alternativa|por que|porque|\d',q):
             target=candidate;paragraphs=[core.row_text(rows[target])]
         else:
             supported=False;paragraphs=['No he validado esa consulta. Este recorrido preparado admite tu nivel, recomendaciones, notación, 12.Cxd5, 13…Cc5, 25.O-O, 26.Cxg5 y el final.']
     if supported and target in rows:
         row=rows[target]
+        asks_why=re.search(r'\b(por que|porque|causa|motivo|que paso)\b',q)
+        asks_alternative=re.search(r'\b(alternativa|en lugar de|que jugar|deb[ií] jugar|mejor jugada)\b',q)
+        asks_followup=re.search(r'\b(despues|continua|continuacion|que respondio|que responde)\b',q)
+        asks_eval=re.search(r'\b(evaluacion|ventaja|quien gana|quien esta mejor)\b',q)
+        candidate=core.spanish(row['best']['san'][0]) if row['best']['san'] else 'sin continuación candidata'
+        if asks_why:
+            if row['loss_cp'] is not None:
+                paragraphs.append(f'En {row["label"]}, la pérdida estimada es {row["loss_cp"]/100:.2f} peones: {core.score_text(row["best"])} con {candidate}, frente a {core.score_text(row["played"])} en la jugada realizada. Es una comparación de búsqueda, no una causa táctica demostrada.')
+            else:
+                paragraphs.append(f'{row["label"]} cambia la línea de mate evaluada. La candidata empieza con {candidate}; no es una pérdida expresable en peones.')
+        elif asks_alternative:
+            paragraphs.append(f'Para {row["label"]}, la candidata principal es {candidate} ({core.score_text(row["best"])}), frente a {core.score_text(row["played"])} en la partida.')
+        elif asks_followup:
+            line_san=row['played']['san'][:5] or row['best']['san'][:5]
+            paragraphs.append(f'Después de {row["label"]}, la continuación calculada comienza: '+' '.join(core.spanish(s) for s in line_san)+'. No significa que todas las respuestas sean forzadas.')
+        elif asks_eval:
+            paragraphs.append(f'Tras {row["label"]}, evaluación {core.score_text(row["played"])} para la jugada realizada, frente a {core.score_text(row["best"])} con la candidata principal. Perspectiva blanca y búsqueda limitada.')
         lines.extend([dict(base=target-1,moves=row['best']['pv'],name='Alternativa calculada por Stockfish'),dict(base=target-1,moves=row['played']['pv'],name='Tu jugada y respuesta del rival')])
     return dict(question=question,target_ply=target,supported=supported,paragraphs=paragraphs,lines=lines,engine=report['engine'],generated_at=report['generated_at'],source='Síntesis de Gemini contrastada con Stockfish. Tutor de plantillas; no se utiliza Gemini ni Ollama en vivo.')
