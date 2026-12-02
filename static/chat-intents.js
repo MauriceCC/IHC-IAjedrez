@@ -11,7 +11,7 @@
   {id:'donde_error',re:/\b(?:donde me equivoque|no recuerdo|no se donde|en que jugada falle)\b/},
   {id:'peor_error',re:/\b(?:peor|mayor)\b[^?]*\b(?:error|jugada|falle|falla)\b|\b(?:cual fue|identifica|resume)\b[^?]*\berrores?\b|\bcometid[oa]s?\b/},
   {id:'por_que_error',re:/^(?:(?:y )?por que|porque|explica eso|que significa)\b|\b(?:por que|porque)\b[^?]*\b(?:error|grave|mala|incorrecta?|perdi|perdio|debil|blunder)\b|\b(?:que paso|que causa)\b[^?]*\b(?:error|jugada)\b/},
-  {id:'alternativa',re:/\b(?:que debi jugar|que podia jugar|en lugar de|otra jugada|alternativa|mejor jugada|y si)\b/},
+  {id:'alternativa',re:/\b(?:que (?:podria|pude|podia|puedo|debi|deberia)(?: haber)? (?:hacer|hecho)(?! el rival)|que debi jugar|que podia jugar|en lugar de|otra jugada|alternativa|mejor jugada|y si)\b/},
   {id:'continuacion',re:/\b(?:y despues|que paso despues|como sigue|continuacion|que respondio|que podia hacer el rival)\b/},
   {id:'evaluacion',re:/\b(?:evaluacion|ventaja|quien esta mejor|quien gana|como queda)\b/},
   {id:'que_mirar',re:/\b(?:mirar primero|revisar primero|criterios|en que me fijo|como analizar)\b/},
@@ -20,6 +20,17 @@
   const q=normalize(text),found=[];
   for(const rule of rules){const m=rule.re.exec(q);if(m)found.push({id:rule.id,index:m.index});}
   return found.sort((a,b)=>a.index-b.index||rules.findIndex(r=>r.id===a.id)-rules.findIndex(r=>r.id===b.id)).map(x=>x.id);
+ }
+ /* «¿Qué podría hacer en la jugada 16…?» o «¿Qué pasó en la jugada 16…?» abren el contenido de
+    Aprender de esa jugada dentro de Concatenar. Devuelve {number, black} o null; number es null
+    cuando se habla de «esta jugada» sin número (se usa entonces el contexto seleccionado). */
+ function learnRequest(text){
+  const q=normalize(text),raw=String(text||'');
+  if(!/\bque (?:(?:podria|pude|podia|puedo|debi|deberia)(?: haber)? (?:hacer|hecho|jugar|jugado)|paso|ocurrio|sucedio)\b/.test(q))return null;
+  const m=/\bjugada (?:n(?:umero|o)? )?(\d{1,3})\b/.exec(q)||/(?:^|\s)(\d{1,3})\s*(?:\.\.\.|…)/.exec(raw)||/\ben (?:el |la )?(\d{1,3})\b/.exec(q);
+  if(!m&&!/\b(?:jugada|movimiento|esta posicion|aqui)\b/.test(q))return null;
+  const black=/\b(?:negras?|negro|rival|oponente)\b/.test(q)||/\d\s*(?:\.\.\.|…)/.test(raw);
+  return {number:m?Number(m[1]):null,black};
  }
  function findMove(text,data){
   const q=normalize(text),rows=data.rows||[];
@@ -68,5 +79,5 @@
   else if(data.selectedMove&&!out.suggestion)out.suggestion=`¿Cómo aplico eso a ${data.selectedMove}?`;
   return out;
  }
- return {normalize,detect,compose,findMove};
+ return {normalize,detect,compose,findMove,learnRequest};
 });

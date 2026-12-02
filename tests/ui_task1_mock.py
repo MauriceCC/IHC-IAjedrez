@@ -13,7 +13,7 @@ with sync_playwright() as p:
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto(BASE_URL + '/?game=mauricio&mock=task1')
     expect(page.locator('#board .square')).to_have_count(64)
-    expect(page.locator('.response-tabs [data-view]')).to_have_text(['Concatenar', 'Aprender'])
+    expect(page.locator('[data-view]')).to_have_count(0)
     expect(page.locator('#results')).to_be_empty()
     expect(page.locator('.step, .step-ask-form, .evaluation-table')).to_have_count(0)
     page.locator('body').click(position={'x': 5, 'y': 5})

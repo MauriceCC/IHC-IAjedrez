@@ -39,6 +39,8 @@ function contextMove(context=queryContext){
  const worst=contextWorstRow(context),ply=worst?.ply??context.end;
  return {ply,label:label(ply),row:worst};
 }
+/* Preguntas como «¿Qué pasó en la jugada 16?» llevan el contenido de Aprender de esa jugada a Concatenar. */
+function learnPly(question,context){const req=ChatIntents.learnRequest(question);if(!req)return null;const ply=req.number?req.number*2-(req.black?0:1):contextTargetPly(context);return ply&&game&&ply<=game.moves.length?ply:null;}
 function contextTargetPly(context){return context?(contextWorstRow(context)?.ply||context.end):0;}
 function contextLabel(context=queryContext){
  if(!context)return '';
@@ -47,7 +49,7 @@ function contextLabel(context=queryContext){
 function renderQueryContext(){
   const meta=contextMove(),chip=$('composer-context');
   if(chip){chip.textContent=queryContext?`♟ ${meta?.label||contextLabel()} ×`:'Chat general · cualquier jugada';chip.setAttribute('aria-label',queryContext?`Contexto ${meta?.label||contextLabel()}. Pulsa para volver al chat general.`:'Chat general · cualquier jugada');chip.setAttribute('aria-pressed',String(!!queryContext));}
-  $('question').placeholder=queryContext?'Pregunta sobre esta jugada…':'Pregunta sobre la partida…';
+  $('question').placeholder=queryContext?'Pregunta sobre esta jugada… p. ej. ¿Qué pasó en esta jugada?':`Pregunta sobre la partida… p. ej. ¿Qué pasó en la jugada ${isGemini?12:isInterview?16:9}?`;
 }
 function selectQueryContext(ply,extend=false){
  if(!Number.isInteger(ply)||ply<0||ply>game.moves.length)return;
@@ -78,7 +80,7 @@ function refreshGhost({userEdited=false}={}){
  const atEnd=input.selectionStart===input.value.length&&input.selectionEnd===input.value.length;
  const raw=input.value,completionAllowed=atEnd&&!composing&&!ghostDismissed;
   const active=contextMove(),row=active?.row;
-  const suggestion=completionAllowed&&suggestionsEnabled?GhostSuggest.getGhostSuggestion({text:raw,selectedMove:active?.label||'',moveClass:row?severityOf(row):null,tab:state.view==='chain'?'Concatenar':'Aprender',hasAlternative:!!row?.best?.san?.length}):null;
+  const suggestion=completionAllowed&&suggestionsEnabled?GhostSuggest.getGhostSuggestion({text:raw,selectedMove:active?.label||'',moveClass:row?severityOf(row):null,tab:'Concatenar',hasAlternative:!!row?.best?.san?.length}):null;
   const next=suggestion?{type:raw.trim()?'prefijo':'inicial',text:suggestion,base:raw}:null;
  const changed=next&&(!currentGhost||currentGhost.text!==next.text||currentGhost.type!==next.type);
   if(changed)recordGhostEvent('ghost_shown',{tipo:next.type,texto:next.text});
@@ -115,7 +117,7 @@ async function typeTutorReply(root){
 }
 function notice(text,error=false){$('notice').textContent=text;$('notice').classList.toggle('show',!!text);$('notice').classList.toggle('error',error);}
 async function api(path,data){const r=await fetch('/api/'+path+(path.startsWith('review/')?'?game='+studyId:''),{...(data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})});if(!r.ok){let body;try{body=await r.json();}catch{throw Error('No se pudo conectar con el servidor.');}throw Error(typeof body.detail==='string'?body.detail:'Revisa los datos de la consulta.');}return r.json();}
-function controls(){const learning=!!state.practice;const inLine=state.line;$('first').disabled=busy||!game||(!inLine&&!learning&&state.cursor===0);$('last').disabled=busy||!game||(!inLine&&!learning&&state.cursor===game.moves.length);$('prev').disabled=busy||!game||learning||(inLine?inLine.offset===0:state.cursor===0);$('next').disabled=busy||!game||learning||(inLine?inLine.offset===inLine.moves.length:state.cursor===game.moves.length);$('question').disabled=busy||!game||learning;$('ask-form').querySelector('.send').disabled=busy||!game||learning;document.querySelectorAll('[data-view]').forEach(b=>b.disabled=busy||!game);document.querySelectorAll('.step-ask-input,.step-ask-send').forEach(el=>el.disabled=busy);$('results').setAttribute('aria-busy',String(busy));}
+function controls(){const learning=!!state.practice;const inLine=state.line;$('first').disabled=busy||!game||(!inLine&&!learning&&state.cursor===0);$('last').disabled=busy||!game||(!inLine&&!learning&&state.cursor===game.moves.length);$('prev').disabled=busy||!game||learning||(inLine?inLine.offset===0:state.cursor===0);$('next').disabled=busy||!game||learning||(inLine?inLine.offset===inLine.moves.length:state.cursor===game.moves.length);$('question').disabled=busy||!game||learning;$('ask-form').querySelector('.send').disabled=busy||!game||learning;document.querySelectorAll('.step-ask-input,.step-ask-send').forEach(el=>el.disabled=busy);$('results').setAttribute('aria-busy',String(busy));}
 async function action(work,message='Consultando Stockfish…'){if(busy)return;const before=clone(state),oldLine=returnLine&&clone(returnLine),oldLearn=returnLearn&&clone(returnLearn);busy=true;notice(message);controls();try{await work();notice('');}catch(e){state=before;returnLine=oldLine;returnLearn=oldLearn;render();notice(e.message,true);}finally{busy=false;controls();}}
 async function ensureReport(){if(!report)report=await api('review/analyze',{});}
 const materialValue={p:1,n:3,b:3,r:5,q:9,k:0};
@@ -145,14 +147,15 @@ async function askTaskMock(question,selectedContext=queryContext){
  nextGhostSuggestion=null;
  await action(async()=>{
   await ensureReport();
-  const composed=ChatIntents.compose(question,intentData(selectedContext));
-  const targetPly=selectedContext?contextTargetPly(selectedContext):0;
+  const learnTarget=learnPly(question,selectedContext);
+  const composed=ChatIntents.compose(question,learnTarget&&!selectedContext?intentData(null,learnTarget):intentData(selectedContext));
+  const targetPly=learnTarget||(selectedContext?contextTargetPly(selectedContext):0);
   const answer={target_ply:targetPly,paragraphs:composed.paragraphs,highlightPlys:composed.highlightPlys,
    suggestion:composed.suggestion,source:'Simulación local con respuestas preparadas; no usa IA generativa.'};
   const context=clone({...state,line:null,practice:null,secondary:null});
-  added={id:nextThread++,question,answer,context:{...context,queryContext:clone(selectedContext)},ply:selectedContext?targetPly:null};
+  added={id:nextThread++,question,answer,context:{...context,queryContext:clone(selectedContext)},ply:selectedContext?targetPly:null,learn:learnTarget};
    threads.push(added);if(new URLSearchParams(location.search).get('eyetrack')==='1')recordGhostEvent('assistant_response_shown',{thread_id:added.id});remember();
-  state={cursor:selectedContext?targetPly:state.cursor,view:'chain',filter:state.filter,step:0,secondary:added,line:null,practice:null};
+  state={cursor:selectedContext||learnTarget?targetPly:state.cursor,view:'chain',filter:state.filter,step:0,secondary:added,line:null,practice:null};
   returnLine=returnLearn=null;selected='';
  },'Preparando respuesta…');
   if(!added)return;
@@ -177,7 +180,7 @@ function renderBoard(){if(!game)return;const pos=currentPosition(),practice=stat
  $('board').innerHTML=html+boardArrows();
  $('current-move').textContent=practice?(practice.moves.length?label(practice.base+practice.moves.length,practice.sans.at(-1)):'Antes de '+label(practice.base+1)):line?(line.offset?label(line.base+line.offset,line.sans.at(-1)):'Antes de la variante'):label(state.cursor);
  const moveRow=!practice&&!line&&report?.rows.find(r=>r.ply===state.cursor);
- $('move-subtitle').innerHTML=practice?'Aprender · variante propia':line?`Variante · ${line.offset}/${line.moves.length}`:moveRow?`${severityBadge(moveRow,true)}${moveRow.loss_cp!==null&&moveRow.loss_cp>=50?` · −${(moveRow.loss_cp/100).toFixed(2)}`:''}`:esc(state.cursor%2===0&&state.cursor?'Jugada de negras':'Partida de '+game.headers.White);
+ $('move-subtitle').innerHTML=practice?'Práctica · variante propia':line?`Variante · ${line.offset}/${line.moves.length}`:moveRow?`${severityBadge(moveRow,true)}${moveRow.loss_cp!==null&&moveRow.loss_cp>=50?` · −${(moveRow.loss_cp/100).toFixed(2)}`:''}`:esc(state.cursor%2===0&&state.cursor?'Jugada de negras':'Partida de '+game.headers.White);
  $('side-to-move').textContent=(pos.checkmate?'Jaque mate':`Turno: ${pos.turn}${pos.check?' · jaque':''}`);
  $('board').setAttribute('aria-label','Tablero: '+$('current-move').textContent);
  const hint=$('board-mode-hint');hint.classList.remove('warn');hint.hidden=!practice&&!line;hint.textContent=practice?'Selecciona una pieza y un destino legal.':line?'Recorre la variante con ‹ ›. Esc vuelve a la partida.':'';
@@ -262,26 +265,26 @@ function secondary(){
    const next=suggestionsEnabled?nextPending():null;
    if(next)followups.push({label:`Siguiente error (${label(next.ply)})`,next:true});
    const followupHtml=followups.length?`<div class="question-suggestions followup-suggestions" aria-label="Consultas de seguimiento">${followups.slice(0,3).map(f=>`<button type="button" ${f.next?`data-followup-next="${next.ply}"`:`data-followup="${esc(f.question)}" data-thread="${t.id}"`}>${esc(f.label)}</button>`).join('')}</div>`:'';
-   return `<li id="t-${t.id}" class="conv-item ${on?'selected':''}"><div class="chat-msg user"><p>${esc(questionTitle(t.question))}</p></div><div class="secondary-box"><ol class="steps">${steps}</ol>${diagnostic}</div>${followupHtml}</li>`;
+   return `<li id="t-${t.id}" class="conv-item ${on?'selected':''}"><div class="chat-msg user"><p>${esc(questionTitle(t.question))}</p></div><div class="secondary-box"><ol class="steps">${steps}</ol>${t.learn?learnCard(t.learn):''}${diagnostic}</div>${followupHtml}</li>`;
  }).join('')}</ol>`;
 }
 const inChain=()=>state.view==='chain'&&!state.practice&&!state.line&&!!threads.length;
-function learning(){const p=state.practice,result=p.result;return contextBar()+`<div class="lesson-hero"><span class="eyebrow">Aprender · antes de ${esc(label(p.base+1))}</span><h3>Prueba una alternativa</h3><p>1. Pulsa una pieza blanca. 2. Pulsa un destino marcado. La partida original no cambia.</p></div>${p.promotion?`<div class="lesson-prompt">Elige la promoción:<div class="lesson-actions">${p.promotion.map(m=>button(({q:'Dama',r:'Torre',b:'Alfil',n:'Caballo'})[m.at(-1)],`data-promotion="${m}"`)).join('')}</div></div>`:''}${result?`<div class="lesson-status ${result.priority<50?'success':'warning'}"><strong>${esc(es(result.san))}: ${esc(result.kind)}</strong><p>${esc(score(result.played))} frente a ${esc(score(result.best))} con ${esc(es(result.best.san[0]))}. Diferencia estimada: ${esc(loss(result))}.</p><p>Calculado por ${esc(result.engine)} · profundidades ${result.best.depth}/${result.played.depth}. ${p.moves.length>1?'El tablero muestra también la respuesta del rival.':''}</p></div>`:`<div class="lesson-status">${esc(selected?'Pieza seleccionada en '+selected+'. Elige un destino.':'Tu turno: blancas. Explora una candidata antes de pedir una pista.')}</div>`}<div class="lesson-actions">${button('Mostrar candidata del motor','data-hint')}${button('Probar otra jugada','data-retry')}${result&&result.played.pv.length>1&&p.moves.length===1?button('Ver respuesta del rival','data-reply'):''}${button('Salir de la práctica','data-exit-learn')}</div>${p.hint?`<p class="lesson-prompt">Candidata de Stockfish: <strong>${esc(es(report.rows.find(r=>r.ply===p.base+1).best.san[0]))}</strong>. Comprueba también la respuesta del rival.</p>`:''}<p class="table-foot">Movimientos legales validados en el servidor. El motor evalúa tu candidata; una búsqueda limitada no garantiza el juego perfecto.</p>`;}
-function renderResult(){$('result-title').textContent=state.practice?'Aprender':VIEW_TITLES[state.view]||'Concatenar';
-  let html=state.practice?learning():state.view==='chain'?(threads.length?secondary():''):state.view==='learn'?studyLearning():'';
+function learning(){const p=state.practice,result=p.result;return contextBar()+`<div class="lesson-hero"><span class="eyebrow">Práctica · antes de ${esc(label(p.base+1))}</span><h3>Prueba una alternativa</h3><p>1. Pulsa una pieza blanca. 2. Pulsa un destino marcado. La partida original no cambia.</p></div>${p.promotion?`<div class="lesson-prompt">Elige la promoción:<div class="lesson-actions">${p.promotion.map(m=>button(({q:'Dama',r:'Torre',b:'Alfil',n:'Caballo'})[m.at(-1)],`data-promotion="${m}"`)).join('')}</div></div>`:''}${result?`<div class="lesson-status ${result.priority<50?'success':'warning'}"><strong>${esc(es(result.san))}: ${esc(result.kind)}</strong><p>${esc(score(result.played))} frente a ${esc(score(result.best))} con ${esc(es(result.best.san[0]))}. Diferencia estimada: ${esc(loss(result))}.</p><p>Calculado por ${esc(result.engine)} · profundidades ${result.best.depth}/${result.played.depth}. ${p.moves.length>1?'El tablero muestra también la respuesta del rival.':''}</p></div>`:`<div class="lesson-status">${esc(selected?'Pieza seleccionada en '+selected+'. Elige un destino.':'Tu turno: blancas. Explora una candidata antes de pedir una pista.')}</div>`}<div class="lesson-actions">${button('Mostrar candidata del motor','data-hint')}${button('Probar otra jugada','data-retry')}${result&&result.played.pv.length>1&&p.moves.length===1?button('Ver respuesta del rival','data-reply'):''}${button('Salir de la práctica','data-exit-learn')}</div>${p.hint?`<p class="lesson-prompt">Candidata de Stockfish: <strong>${esc(es(report.rows.find(r=>r.ply===p.base+1).best.san[0]))}</strong>. Comprueba también la respuesta del rival.</p>`:''}<p class="table-foot">Movimientos legales validados en el servidor. El motor evalúa tu candidata; una búsqueda limitada no garantiza el juego perfecto.</p>`;}
+function renderResult(){$('result-title').textContent=state.practice?'Práctica':'Concatenar';
+  let html=state.practice?learning():threads.length?secondary():'';
   if(state.line?.illustrated)html='<p class="table-foot">Azul: movimiento mostrado. Naranja discontinua: siguiente movimiento de la variante calculada. Usa las flechas para recorrerla.</p>'+html;
-   $('results').innerHTML=html;renderProgress();$('progress-action').hidden=state.view==='chain'&&!threads.length;renderCrumbs();renderQueryContext();renderSuggestion();document.querySelector('.send').classList.toggle('ready',!!$('question').value.trim());document.querySelectorAll('.view-option').forEach(el=>{el.classList.toggle('chosen',el.dataset.view===state.view);el.setAttribute('aria-pressed',String(el.dataset.view===state.view));});}
-function render(){if(!game)return;if(report&&((state.view==='chain'&&threads.length)||state.view==='learn'||state.secondary||state.practice))markReviewed(focusPly());renderBoard();renderMode();renderTree();renderResult();controls();}
+   $('results').innerHTML=html;renderProgress();$('progress-action').hidden=state.view==='chain'&&!threads.length;renderCrumbs();renderQueryContext();renderSuggestion();document.querySelector('.send').classList.toggle('ready',!!$('question').value.trim());}
+function render(){if(!game)return;if(report&&(threads.length||state.secondary||state.practice))markReviewed(focusPly());renderBoard();renderMode();renderTree();renderResult();controls();}
 function renderSuggestion(){refreshGhost();}
 function jump(ply,view=state.view,track=true,filter=state.filter){if(track)remember();state={cursor:ply,view,filter,step:0,secondary:null,line:null,practice:null};returnLine=returnLearn=null;selected='';render();revealSelection();$('results').scrollTop=0;}
 /* Chat general: consulta sobre cualquier jugada; cada envío añade una respuesta nueva a la conversación principal. */
 async function ask(question){question=question.trim();if(!question||busy)return;const selectedContext=clone(queryContext),hadObject=PromptSuggest.hasObject(question);recordGhostEvent('prompt_sent',{texto:question,tenia_contexto:!!selectedContext,tenia_objeto:hadObject,editado_tras_aceptar:!!acceptedPromptText&&editedAfterAcceptance});if(hadObject)specificPromptsSent++;acceptedPromptText=null;editedAfterAcceptance=false;ghostDismissed=false;currentGhost=null;clearTimeout(ghostTimer);if(taskMockEnabled){await askTaskMock(question,selectedContext);return;}let added=null;
-   await action(async()=>{const currentState=state.secondary?clone(state.secondary.context):clone({...state,line:null,practice:null,secondary:null});const contextLabelForRequest=selectedContext?contextLabel(selectedContext):null;const contextPly=contextTargetPly(selectedContext);const answer=await api('review/query',{question,context:contextLabelForRequest,ply:contextPly,step:state.step});await ensureReport();
-    added={id:nextThread++,question,answer,context:{...currentState,queryContext:clone(selectedContext)},ply:selectedContext?threadPly(answer.target_ply,contextPly):null};threads.push(added);recordUsefulTurn(answer);if(new URLSearchParams(location.search).get('eyetrack')==='1')recordGhostEvent('assistant_response_shown',{thread_id:added.id});remember();
-   state={cursor:selectedContext?answer.target_ply:currentState.cursor,view:'chain',filter:state.filter,step:currentState.step||0,secondary:added,line:null,practice:null};returnLine=returnLearn=null;selected='';
+   await action(async()=>{const currentState=state.secondary?clone(state.secondary.context):clone({...state,line:null,practice:null,secondary:null});const contextLabelForRequest=selectedContext?contextLabel(selectedContext):null;const learnTarget=learnPly(question,selectedContext);const contextPly=learnTarget||contextTargetPly(selectedContext);const answer=await api('review/query',{question,context:contextLabelForRequest,ply:contextPly,step:state.step});await ensureReport();
+    added={id:nextThread++,question,answer,context:{...currentState,queryContext:clone(selectedContext)},ply:selectedContext?threadPly(answer.target_ply,contextPly):null,learn:learnTarget};threads.push(added);recordUsefulTurn(answer);if(new URLSearchParams(location.search).get('eyetrack')==='1')recordGhostEvent('assistant_response_shown',{thread_id:added.id});remember();
+   state={cursor:learnTarget||(selectedContext?answer.target_ply:currentState.cursor),view:'chain',filter:state.filter,step:currentState.step||0,secondary:added,line:null,practice:null};returnLine=returnLearn=null;selected='';
  },'Stockfish contrasta tu consulta. La primera revisión de la partida puede tardar unos minutos…');
   if(!added)return;$('question').value='';resetGhostIdle();render();revealSelection();showMobilePanel('right-panel');const entry=document.getElementById('t-'+added.id);entry?.scrollIntoView({block:'nearest'});typeTutorReply(entry?.querySelector('.secondary-box'));}
-async function beginLearn(){await ensureReport();if(state.practice)return;remember();const row=(state.view==='chain'&&chainRow())||currentRow()||report.ranking[0];returnLearn={state:clone(state),lineReturn:returnLine&&clone(returnLine)};returnLine=null;state={cursor:row.ply,view:'learn',filter:state.filter,step:state.step,secondary:null,line:null,practice:{base:row.ply-1,moves:[],sans:[],position:game.positions[row.ply-1],result:null,hint:false,promotion:null}};selected='';render();$('results').scrollTop=0;}
+async function beginLearn(){await ensureReport();if(state.practice)return;remember();const row=(state.view==='chain'&&chainRow())||currentRow()||report.ranking[0];returnLearn={state:clone(state),lineReturn:returnLine&&clone(returnLine)};returnLine=null;state={cursor:row.ply,view:'chain',filter:state.filter,step:state.step,secondary:null,line:null,practice:{base:row.ply-1,moves:[],sans:[],position:game.positions[row.ply-1],result:null,hint:false,promotion:null}};selected='';render();$('results').scrollTop=0;}
 async function practiceMove(uci){const p=state.practice;const result=await api('review/compare',{moves:game.moves.slice(0,p.base),candidate:uci});p.moves=[uci];p.sans=[result.san];p.result=result;p.position=result.position;p.promotion=null;selected='';render();}
 function square(sq){if(busy||!state.practice)return;const p=state.practice;if(p.moves.length){boardWarning('Pulsa «Probar otra jugada» para comparar otra candidata.');return;}const pos=p.position;if(selected===sq){selected='';renderBoard();renderResult();return;}
  const moves=selected?pos.legal.filter(m=>m.startsWith(selected+sq)):[];
@@ -294,7 +297,7 @@ function bind(){
  document.querySelector('.right-head').addEventListener('click',e=>{if(busy||!game)return;const b=e.target.closest('button');if(!b)return;
   if(b.hasAttribute('data-go-back')){goBack();return;}
   if(b.dataset.crumbMove){jump(Number(b.dataset.crumbMove),'chain');return;}
-  if(b.dataset.crumbView){document.querySelector(`[data-view="${b.dataset.crumbView}"]`).click();return;}
+  if(b.dataset.crumbView){openChain();return;}
  });
  $('progress').onclick=e=>{
   const category=e.target.closest('[data-next-cat]')?.dataset.nextCat;
@@ -327,7 +330,7 @@ function bind(){
   if('ResizeObserver'in window)new ResizeObserver(syncGhostLayer).observe($('question'));
   window.addEventListener('resize',syncGhostLayer);
  document.querySelector('.mobile-panel-switch').onclick=e=>{const b=e.target.closest('[data-panel]');if(b)showMobilePanel(b.dataset.panel);};
-  $('view-menu').onclick=e=>{const b=e.target.closest('[data-view]');if(!b)return;hideMenu();action(async()=>{remember();if(state.practice&&returnLearn){state=returnLearn.state;returnLine=returnLearn.lineReturn;returnLearn=null;}if(state.line)restoreLine();state.view=b.dataset.view;state.secondary=state.view==='chain'?(threads.at(-1)||null):null;if(state.view==='learn')await ensureReport();render();revealSelection();$('results').scrollTop=0;},state.view==='learn'?'Stockfish está preparando Aprender…':'Abriendo Concatenar…');};
+  window.openChain=()=>action(async()=>{remember();if(state.practice&&returnLearn){state=returnLearn.state;returnLine=returnLearn.lineReturn;returnLearn=null;}if(state.line)restoreLine();state.view='chain';state.secondary=threads.at(-1)||null;render();revealSelection();$('results').scrollTop=0;},'Abriendo Concatenar…');
   $('tree').onclick=e=>{if(busy)return;const b=e.target.closest('button');if(!b)return;if(b.dataset.errorPly){selectQueryContext(Number(b.dataset.errorPly),e.shiftKey);showErrorInConcatenar(Number(b.dataset.errorPly));}else if(b.dataset.ply!==undefined){const ply=Number(b.dataset.ply);selectQueryContext(ply,e.shiftKey);jump(ply);}else if(b.dataset.thread){const t=threads.find(t=>t.id===Number(b.dataset.thread));{openThread(t);return;}remember();state={cursor:t.answer.target_ply,view:'chain',filter:state.filter,step:t.context.step,secondary:t,line:null,practice:null};returnLine=returnLearn=null;render();revealSelection();showMobilePanel('right-panel');}else if(b.hasAttribute('data-back-line'))restoreLine();};
  $('board').onclick=e=>{const b=e.target.closest('[data-square]');if(b)square(b.dataset.square);};
     $('results').onclick=e=>{if(busy||e.target.closest('a,summary'))return;const option=e.target.closest('[data-step-option]');if(option){recordGhostEvent('option_clicked',{texto:option.textContent.trim(),paso:Number(option.dataset.step)+1});askStep(option.dataset.stepOption,Number(option.dataset.step),Number(option.dataset.stepPly),Number(option.dataset.thread));return;}const follow=e.target.closest('[data-followup]');if(follow){recordGhostEvent('followup_clicked',{texto:follow.textContent.trim()});const parent=threads.find(t=>t.id===Number(follow.dataset.thread));queryContext=clone(parent?.context.queryContext||{start:parent?.answer.target_ply||0,end:parent?.answer.target_ply||0});contextAnchor=queryContext.start;renderQueryContext();ask(follow.dataset.followup);return;}const nextFollow=e.target.closest('[data-followup-next]');if(nextFollow){recordGhostEvent('followup_clicked',{texto:nextFollow.textContent.trim()});const target=Number(nextFollow.dataset.followupNext),nextButton=$('progress-action').querySelector('[data-next-pending]');if(nextButton&&nextPending()?.ply===target)nextButton.click();else{const row=report?.rows.find(r=>r.ply===target);if(row){selectQueryContext(row.ply);showErrorInConcatenar(row.ply);}}return;}const filter=e.target.closest('[data-filter]');if(filter){state.filter=filter.dataset.filter;renderResult();$('results').querySelector(`[data-filter="${state.filter}"]`).focus({preventScroll:true});return;}const toggle=e.target.closest('[data-toggle-reviewed]');if(toggle){toggleReviewed(Number(toggle.dataset.toggleReviewed));renderTree();renderResult();return;}const pending=e.target.closest('[data-next-pending]');if(pending){const row=nextPending();if(row)jump(row.ply,'chain');return;}const preview=e.target.closest('[data-preview]');if(preview){action(()=>previewSuggestion(Number(preview.dataset.preview)));return;}const row=e.target.closest('[data-jump]');if(row){jump(Number(row.dataset.jump),'chain');return;}const b=e.target.closest('button');if(!b)return;
@@ -335,8 +338,8 @@ function bind(){
   if(b.dataset.openThread){openThread(threads.find(t=>t.id===Number(b.dataset.openThread)));return;}
   if(b.dataset.chainFrom){const t=threads.find(t=>t.id===Number(b.dataset.chainFrom));remember();state={cursor:t.ply,view:'chain',filter:state.filter,step:0,secondary:null,line:null,practice:null,from:t.id};returnLine=returnLearn=null;selected='';render();revealSelection();$('results').scrollTop=0;return;}
   if(b.dataset.toGeneral){ask(stepChats.find(c=>c.id===Number(b.dataset.toGeneral)).question);return;}
-  if(b.dataset.topicPosition){jump(Number(b.dataset.topicPosition),'learn');return;}
-  if(b.dataset.topicPractice){jump(Number(b.dataset.topicPractice),'learn');action(()=>beginLearn());return;}
+  if(b.dataset.topicPosition){jump(Number(b.dataset.topicPosition),'chain');return;}
+  if(b.dataset.topicPractice){jump(Number(b.dataset.topicPractice),'chain');action(()=>beginLearn());return;}
   if(b.dataset.question){ask(b.dataset.question);return;}if(b.dataset.task){if(b.dataset.task==='summary')ask(initialQuestion);else if(b.dataset.task==='nine')ask('¿Fue 9. Nd2 el primer error importante?');else ask('¿Era mate después de 19...Rd2+?');return;}
   if(b.hasAttribute('data-ask')){state.step=Number(b.dataset.ask);$('question').focus();return;}
   action(async()=>{

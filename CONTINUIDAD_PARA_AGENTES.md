@@ -1,5 +1,9 @@
 # Continuidad de IAjedrez para otros agentes
 
+## Aprender integrado en Concatenar (1 dic. 2026)
+
+Se eliminaron las pestañas Concatenar/Aprender y los atajos 1–2: el panel derecho es solo Concatenar. El contenido de Aprender (temas por jugada, candidata del motor, «Ver en mi partida», «Practicar desde aquí» y enlace a Lichess) aparece como tarjeta `.learn-inline` dentro de la respuesta cuando la consulta pregunta qué pasó o qué se podía hacer en una jugada («¿Qué podría hacer en la jugada 16…?», «¿Qué pasó en la jugada 16?»). La detección está en `ChatIntents.learnRequest` (`static/chat-intents.js`); «jugada N» se interpreta como la de blancas salvo que se mencione negras/rival o `N…`. Sin número usa el chip de contexto. La tarjeta se genera con `learnCard(ply)` en `static/study-ui.js`; si no hay tema preparado para esa jugada, muestra una tarjeta genérica con la candidata y la práctica.
+
 ## Mejoras IHC según checklist (19 nov. 2026)
 
 Se aplicó `docs/IHC-Checklist.pdf` sobre el diseño aprobado, sin cambiar la distribución de tres columnas. Ver `docs/CAMBIOS_IHC.md` para el detalle regla por regla. Lo esencial: `static/ihc-ui.js` añade el submenú de progreso («?? Graves 1/4 …» + «Revisar siguiente →», guardado en `localStorage` con la clave `iajedrez:reviewed:<estudio>`), la ruta de navegación con «← Atrás», el indicador de modo variante/práctica en el tablero (Esc para salir), los atajos de teclado, el contraste alto, la simulación de daltonismo (`?vision=`) y la confirmación de reinicio solo cuando hay progreso. La tabla de Evaluación se agrupa en bloques de 10 jugadas y tiene filtros. Los íconos de gravedad usan forma, símbolo y luminancia. El inicio muestra miniaturas y progreso. Una jugada con error cuenta como revisada al abrirla en Cadena, en una consulta o en la práctica.

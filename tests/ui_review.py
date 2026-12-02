@@ -1,4 +1,4 @@
-"""Real API/browser smoke test for concatenated answers and the Learn view."""
+"""Real API/browser smoke test for concatenated answers and inline Learn content."""
 import os
 import json
 from urllib.request import urlopen
@@ -18,7 +18,7 @@ with sync_playwright() as p:
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto(BASE_URL + '/?game=mauricio')
-    expect(page.locator('.response-tabs [data-view]')).to_have_text(['Concatenar', 'Aprender'])
+    expect(page.locator('[data-view]')).to_have_count(0)
     expect(page.locator('#results')).to_be_empty()
 
     page.locator('#question').fill('¿Era mate después de 19...Rd2+?')
@@ -31,11 +31,11 @@ with sync_playwright() as p:
     )
     expect(page.locator('#tree .query-link')).to_have_count(0)
 
-    page.locator('[data-view="learn"]').click()
-    expect(page.locator('[data-view="learn"]')).to_have_attribute('aria-pressed', 'true')
-    expect(page.locator('.lesson-hero')).to_be_visible(timeout=180000)
-    page.locator('[data-view="chain"]').click()
+    page.locator('#question').fill('¿Qué pasó en la jugada 9?')
+    page.locator('#ask-form .send').click()
+    expect(page.locator('#ask-form .send')).to_be_enabled(timeout=180000)
+    expect(page.locator('.conv-item.selected .learn-inline')).to_contain_text('Seguridad del rey')
     expect(page.locator('.conv-item.selected .step-ask-form').first).to_be_visible()
     assert not errors, errors
     browser.close()
-    print('PASS: Stockfish answer is divided into promptable steps; Learn remains available.')
+    print('PASS: Stockfish answer is divided into promptable steps; Learn content opens inline.')

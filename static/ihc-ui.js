@@ -57,12 +57,12 @@ function goBack(){
 }
 
 /* ---------- Ruta de navegación ---------- */
-const VIEW_TITLES={chain:'Concatenar',learn:'Aprender'};
+const VIEW_TITLES={chain:'Concatenar'};
 function renderCrumbs(){
  const nav=$('crumbs');if(!nav||!game)return;
  const items=[];
- const deeper=state.secondary||state.line||state.practice||(focusPly()>0&&['chain','learn'].includes(state.view));
- items.push(deeper?`<button type="button" data-crumb-view="${state.view}">${VIEW_TITLES[state.view]}</button>`:`<span aria-current="page">${VIEW_TITLES[state.view]}</span>`);
+ const deeper=state.secondary||state.line||state.practice||(focusPly()>0&&!!threads.length);
+ items.push(deeper?`<button type="button" data-crumb-view="chain">${VIEW_TITLES.chain}</button>`:`<span aria-current="page">${VIEW_TITLES.chain}</span>`);
  if(focusPly()>0&&deeper){
   const sub=state.secondary||state.line||state.practice;
   items.push(sub?`<button type="button" data-crumb-move="${focusPly()}">${esc(label(focusPly()))}</button>`:`<span aria-current="page">${esc(label(focusPly()))}</span>`);
@@ -71,7 +71,7 @@ function renderCrumbs(){
  else if(state.line)items.push(`<span aria-current="page">Variante: ${esc(state.line.name)}</span>`);
  else if(state.secondary)items.push(`<span aria-current="page">Conversación</span>`);
  const t=progressTotals;
-  nav.innerHTML=`<button type="button" class="back-button" data-go-back ${backStack.length?'':'disabled'} title="Volver a la vista anterior (Alt + ←)">← Atrás</button><ol>${items.map(i=>`<li>${i}</li>`).join('')}</ol>${t&&(state.view==='learn'||threads.length)?`<span class="crumb-progress">Revisados <b>${t.done}/${t.total}</b><span class="mini-bar" aria-hidden="true"><span style="width:${t.total?t.done/t.total*100:100}%"></span></span></span>`:''}`;
+  nav.innerHTML=`<button type="button" class="back-button" data-go-back ${backStack.length?'':'disabled'} title="Volver a la vista anterior (Alt + ←)">← Atrás</button><ol>${items.map(i=>`<li>${i}</li>`).join('')}</ol>${t&&threads.length?`<span class="crumb-progress">Revisados <b>${t.done}/${t.total}</b><span class="mini-bar" aria-hidden="true"><span style="width:${t.total?t.done/t.total*100:100}%"></span></span></span>`:''}`;
 }
 
 /* ---------- Modo especial visible en el tablero ---------- */
@@ -162,7 +162,6 @@ function initShortcuts(){
   else if(e.key==='ArrowRight')click('next');
   else if(e.key==='Home')click('first');
   else if(e.key==='End')click('last');
-   else if(/^[1-2]$/.test(e.key)){e.preventDefault();document.querySelectorAll('[data-view]')[Number(e.key)-1]?.click();}
   else if(e.key==='n'||e.key==='N'){const b=$('progress-action').querySelector('[data-next-pending]');if(b){e.preventDefault();b.click();}}
   else if(e.key==='/'){e.preventDefault();$('question').focus();}
   else if(e.key==='?'){e.preventDefault();open();}

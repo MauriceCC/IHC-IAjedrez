@@ -19,7 +19,7 @@ with sync_playwright() as p:
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto(BASE + '/?game=entrevista')
     expect(page.locator('#board .square')).to_have_count(64)
-    expect(page.locator('.response-tabs [data-view]')).to_have_text(['Concatenar', 'Aprender'])
+    expect(page.locator('[data-view]')).to_have_count(0)
     expect(page.locator('#results')).to_be_empty()
 
     page.locator('#question').fill('¿Qué ocurrió en 45.Cc7?')
@@ -29,10 +29,19 @@ with sync_playwright() as p:
     expect(page.locator('.conv-item.selected .step-ask-form').first).to_be_visible()
     expect(page.locator('#tree .query-link')).to_have_count(0)
 
-    page.locator('[data-view="learn"]').click()
-    expect(page.locator('[data-view="learn"]')).to_have_attribute('aria-pressed', 'true')
-    page.locator('[data-view="chain"]').click()
     expect(page.locator('.conv-item.selected .step')).not_to_have_count(0)
+
+    # Aprender ya no es una pestaña: «¿Qué podría hacer en la jugada 16…?» lo muestra en Concatenar.
+    page.locator('#question').fill('¿Qué podría hacer en la jugada 16 para no perder material?')
+    page.locator('#ask-form .send').click()
+    expect(page.locator('#ask-form .send')).to_be_enabled(timeout=300000)
+    card = page.locator('.conv-item.selected .learn-inline')
+    expect(card).to_contain_text('Ataque doble con peón')
+    expect(card).to_contain_text('16. e4')
+    card.locator('[data-topic-practice]').click()
+    expect(page.locator('.lesson-hero')).to_be_visible(timeout=180000)
+    page.locator('[data-exit-learn]').click()
+    expect(page.locator('.conv-item .learn-inline').first).to_be_visible()
     assert not errors, errors
     browser.close()
-    print('PASS: interview responses appear as promptable steps; only Concatenar and Aprender remain.')
+    print('PASS: interview responses appear as promptable steps; Aprender content opens from move questions.')

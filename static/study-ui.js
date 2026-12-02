@@ -52,9 +52,10 @@ function moveTypeIcon(row){
  const outline=shape==='octagon'?'<polygon points="11,1 25,1 35,11 35,25 25,35 11,35 1,25 1,11" fill="'+color+'"/>':shape==='square'?'<rect x="2" y="2" width="32" height="32" rx="7" fill="'+color+'" stroke="#8a6d00" stroke-width="1.5"/>':'<circle cx="18" cy="18" r="17" fill="'+color+'"/>';
  return `<span class="move-icon" aria-hidden="true"><svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true" focusable="false">${outline}<text x="18" y="24" text-anchor="middle" fill="${ink}" font-family="Arial, sans-serif" font-weight="800" font-size="${symbol.length>1?17:22}">${symbol}</text></svg></span>`;
 }
-function studyLearning(){
- if(!report)return loadingEvaluation();
- const topics=isGemini?GeminiUI.topics:isInterview?[
+/* Contenido de «Aprender»: ya no es una pestaña; se muestra dentro de Concatenar
+   cuando el usuario pregunta qué pasó o qué podía hacer en una jugada concreta. */
+function learnTopics(){
+ return isGemini?GeminiUI.topics:isInterview?[
   ['Defensa Semieslava · D31',5,'La apertura indicada en tu PGN: 1.d4 c6 2.c4 d5 3.Cc3 e6. Explora cómo se construye el centro antes de la ruptura e4.','https://lichess.org/opening/Semi-Slav_Defense','Explorar la apertura y partidas modelo'],
   ['Ataque doble con peón',31,'Tras 16.e4, revisa la variante de Stockfish: si continúa …Txc3 Dxc3 dxe4, el peón ataca al alfil de d3 y al caballo de f3. Es una posibilidad calculada, no la continuación jugada.','https://lichess.org/training/fork','Practicar ataques dobles'],
   ['Seguridad del caballo',89,'En la partida, 45.Cc7 permitió …Cxc7. Compara Cg7+ y Cc5 con el motor antes de elegir una retirada.','https://lichess.org/training/hangingPiece','Practicar piezas sin defensa']
@@ -62,5 +63,15 @@ function studyLearning(){
   ['Apertura de peón de rey',3,'Tu partida comienza 1.e4 e5 2.d3. Estudia desarrollo y control central antes del avance f4; esta referencia corresponde a la familia general de la apertura.','https://lichess.org/opening/Kings_Pawn_Game','Explorar la apertura y partidas modelo'],
   ['Seguridad del rey',17,'Después de 9.Cd2 llegó …Dxg3+ y 10.Re2 fue la única respuesta legal. Revisa cómo los jaques impidieron enrocar y compara las alternativas del motor. En el recurso externo, empieza por patrones de mate y jaques dobles.','https://lichess.org/practice','Estudiar patrones de mate y táctica']
  ];
- return contextBar()+(isGemini?GeminiUI.cards():'')+`<div class="view-intro"><h3>Aprende de tu partida</h3><span class="hint">${topics.length} temas vinculados a tus jugadas</span></div><p class="table-help">Cada tema enlaza una posición de tu partida: «Ver en mi partida» la muestra en el tablero y «Practicar desde aquí» te deja probar otra jugada.</p>`+topics.map(([title,ply,text,url,link])=>{const row=report.rows.find(r=>r.ply===ply);return `<article class="topic-card"><h4>${esc(title)} <span class="topic-move">${esc(label(ply))}</span></h4><p>${brief(text)}</p><p class="topic-meta">Candidata calculada: <strong class="san">${esc(es(row.best.san[0]))}</strong> · ${esc(score(row.best))}</p><div class="lesson-actions">${button('Ver en mi partida',`data-topic-position="${ply}"`)}${button('Practicar desde aquí',`data-topic-practice="${ply}"`)}<a class="ext-link" href="${url}" target="_blank" rel="noopener">${esc(link)} en Lichess<span class="sr-only"> (abre una pestaña nueva)</span> ↗</a></div></article>`;}).join('');
 }
+function learnTopicFor(ply){return learnTopics().find(t=>t[1]===ply)||null;}
+function learnCard(ply){
+ if(!report)return '';
+ const row=report.rows.find(r=>r.ply===ply);if(!row)return '';
+ const topic=learnTopicFor(ply),[title,,text,url,link]=topic||[];
+ const candidate=row.best?.san?.length?`<p class="topic-meta">Candidata calculada: <strong class="san">${esc(es(row.best.san[0]))}</strong> · ${esc(score(row.best))}</p>`:'';
+ const body=topic?`<h4>${esc(title)} <span class="topic-move">${esc(label(ply))}</span></h4><p>${brief(text)}</p>`:`<h4>Aprende de esta jugada <span class="topic-move">${esc(label(ply))}</span></h4><p>Compara tu jugada con la candidata del motor y prueba tus propias alternativas desde esta posición.</p>`;
+ const ext=topic?`<a class="ext-link" href="${url}" target="_blank" rel="noopener">${esc(link)} en Lichess<span class="sr-only"> (abre una pestaña nueva)</span> ↗</a>`:'';
+ return `<article class="topic-card learn-inline" aria-label="Aprender de ${esc(label(ply))}">${body}${candidate}<div class="lesson-actions">${button('Ver en mi partida',`data-topic-position="${ply}"`)}${button('Practicar desde aquí',`data-topic-practice="${ply}"`)}${ext}</div></article>`;
+}
+
