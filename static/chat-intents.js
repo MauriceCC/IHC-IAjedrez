@@ -32,6 +32,16 @@
   const black=/\b(?:negras?|negro|rival|oponente)\b/.test(q)||/\d\s*(?:\.\.\.|…)/.test(raw);
   return {number:m?Number(m[1]):null,black};
  }
+ /* Jugada nombrada en la pregunta: «jugada 16», «movimiento 16», «16.», «16…», «45.Cc7». Devuelve
+    {number, black} o null. «N…»/«N...» o mencionar negras/rival indica la jugada de negras. */
+ function moveReference(text){
+  const q=normalize(text),raw=String(text||''),black=/\b(?:negras?|negro|rival|oponente)\b/.test(q);
+  let m=/\b(?:jugada|movimiento)\s+(?:n(?:umero|o)?\s+)?(\d{1,3})\b/.exec(q);
+  if(m)return {number:Number(m[1]),black};
+  m=/(?:^|[^\d.,])(\d{1,3})\s*(\.\.\.|…|\.)(?!\d)/.exec(raw);
+  if(m)return {number:Number(m[1]),black:black||m[2]!=='.'};
+  return null;
+ }
  function findMove(text,data){
   const q=normalize(text),rows=data.rows||[];
   const candidates=rows.filter(row=>row.label).sort((a,b)=>String(b.label).length-String(a.label).length);
@@ -79,5 +89,5 @@
   else if(data.selectedMove&&!out.suggestion)out.suggestion=`¿Cómo aplico eso a ${data.selectedMove}?`;
   return out;
  }
- return {normalize,detect,compose,findMove,learnRequest};
+ return {normalize,detect,compose,findMove,learnRequest,moveReference};
 });
