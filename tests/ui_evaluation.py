@@ -18,7 +18,7 @@ with sync_playwright() as p:
         expect(page.locator('[data-view="evaluate"]')).to_have_count(0)
         expect(page.locator('#results')).to_be_empty()
         expect(page.locator('.step, .step-ask-form, .evaluation-table')).to_have_count(0)
-        expect(page.locator('#progress-action')).to_be_hidden()
+        expect(page.locator('#progress-action, #crumbs')).to_have_count(0)
 
         page.keyboard.press('2')
         expect(page.locator('#results')).to_be_empty()

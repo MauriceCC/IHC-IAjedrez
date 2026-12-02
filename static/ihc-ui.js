@@ -26,7 +26,13 @@ function markReviewed(ply){
  reviewed.add(ply);lastReviewed=ply;writeStore('reviewed',[...reviewed]);
 }
 function toggleReviewed(ply){if(reviewed.has(ply)){reviewed.delete(ply);writeStore('reviewed',[...reviewed]);}else markReviewed(ply);}
-function nextPending(category){return errorRows().find(r=>!reviewed.has(r.ply)&&(!category||severityOf(r)===category));}
+/* Siguiente error pendiente: primero los graves, luego los errores y al final las imprecisiones;
+   dentro de cada tipo, en el orden de la partida. */
+function nextPending(category){
+ const pending=errorRows().filter(r=>!reviewed.has(r.ply)).sort((a,b)=>a.ply-b.ply);
+ for(const s of SEVERITY){if(category&&s.id!==category)continue;const row=pending.find(r=>severityOf(r)===s.id);if(row)return row;}
+ return null;
+}
 function progressCounts(){
  const rows=errorRows();
  return SEVERITY.map(s=>{const list=rows.filter(r=>severityOf(r)===s.id);return {...s,total:list.length,done:list.filter(r=>reviewed.has(r.ply)).length};}).filter(s=>s.total);
@@ -35,11 +41,10 @@ function renderProgress(){
  if(!report)return;
  const box=$('progress');
  const counts=progressCounts(),total=counts.reduce((a,c)=>a+c.total,0),done=counts.reduce((a,c)=>a+c.done,0);
- const next=nextPending(),pulse=lastReviewed;lastReviewed=null;
+ const pulse=lastReviewed;lastReviewed=null;
  const pulsing=pulse&&severityOf(report.rows.find(r=>r.ply===pulse));
  box.hidden=!counts.length;
- box.innerHTML=`<div class="progress-chips">${counts.map(c=>`<button type="button" class="progress-chip sev-${c.id} ${c.done===c.total?'complete':''} ${pulsing===c.id?'pulse':''}" data-next-cat="${c.id}" title="${c.done===c.total?'Ir a un error revisado':'Ir al siguiente error pendiente'}" aria-label="${c.name}: ${c.done} de ${c.total} revisados. Seleccionar jugada"><span class="sev-symbol" aria-hidden="true">${c.symbol}</span>${c.short} <b>${c.done}/${c.total}</b>${c.done===c.total?' <span aria-hidden="true">✓</span>':''}</button>`).join('')}</div>`;
- $('progress-action').innerHTML=`${next?`<button type="button" class="next-pending" data-next-pending title="Atajo: N">Revisar ${esc(next.label)} →</button>`:`<span class="all-done">✓ Todo revisado</span>`}`;
+ box.innerHTML=`<div class="progress-chips">${counts.map(c=>`<button type="button" class="progress-chip sev-${c.id} ${c.done===c.total?'complete':''} ${pulsing===c.id?'pulse':''}" data-next-cat="${c.id}" title="${c.done===c.total?'Ir a un error revisado':'Ir al siguiente error pendiente'}" aria-label="${c.name}: ${c.done} de ${c.total} revisados. Seleccionar jugada"><span class="sev-symbol" aria-hidden="true">${c.symbol}</span>${c.short} <b>${c.done}/${c.total}</b>${c.done===c.total?' <span aria-hidden="true">✓</span>':''}</button>`).join('')}</div><div class="progress-total" aria-label="Revisados ${done} de ${total} errores">Revisados <b>${done}/${total}</b><span class="mini-bar" aria-hidden="true"><span style="width:${total?done/total*100:100}%"></span></span></div>`;
  progressTotals={done,total};
 }
 
@@ -54,24 +59,6 @@ function goBack(){
  const snap=backStack.pop();if(!snap)return;
  state=snap.state;returnLine=snap.returnLine;returnLearn=snap.returnLearn;selected='';
  render();revealSelection();$('results').scrollTop=snap.scrollTop;
-}
-
-/* ---------- Ruta de navegación ---------- */
-const VIEW_TITLES={chain:'Concatenar'};
-function renderCrumbs(){
- const nav=$('crumbs');if(!nav||!game)return;
- const items=[];
- const deeper=state.secondary||state.line||state.practice||(focusPly()>0&&!!threads.length);
- items.push(deeper?`<button type="button" data-crumb-view="chain">${VIEW_TITLES.chain}</button>`:`<span aria-current="page">${VIEW_TITLES.chain}</span>`);
- if(focusPly()>0&&deeper){
-  const sub=state.secondary||state.line||state.practice;
-  items.push(sub?`<button type="button" data-crumb-move="${focusPly()}">${esc(label(focusPly()))}</button>`:`<span aria-current="page">${esc(label(focusPly()))}</span>`);
- }
- if(state.practice)items.push('<span aria-current="page">Práctica</span>');
- else if(state.line)items.push(`<span aria-current="page">Variante: ${esc(state.line.name)}</span>`);
- else if(state.secondary)items.push(`<span aria-current="page">Conversación</span>`);
- const t=progressTotals;
-  nav.innerHTML=`<button type="button" class="back-button" data-go-back ${backStack.length?'':'disabled'} title="Volver a la vista anterior (Alt + ←)">← Atrás</button><ol>${items.map(i=>`<li>${i}</li>`).join('')}</ol>${t&&threads.length?`<span class="crumb-progress">Revisados <b>${t.done}/${t.total}</b><span class="mini-bar" aria-hidden="true"><span style="width:${t.total?t.done/t.total*100:100}%"></span></span></span>`:''}`;
 }
 
 /* ---------- Modo especial visible en el tablero ---------- */
@@ -162,7 +149,7 @@ function initShortcuts(){
   else if(e.key==='ArrowRight')click('next');
   else if(e.key==='Home')click('first');
   else if(e.key==='End')click('last');
-  else if(e.key==='n'||e.key==='N'){const b=$('progress-action').querySelector('[data-next-pending]');if(b){e.preventDefault();b.click();}}
+  else if(e.key==='n'||e.key==='N'){const row=nextPending();if(row){e.preventDefault();markReviewed(row.ply);selectQueryContext(row.ply);showErrorInConcatenar(row.ply);}}
   else if(e.key==='/'){e.preventDefault();$('question').focus();}
   else if(e.key==='?'){e.preventDefault();open();}
  });

@@ -360,7 +360,7 @@ html.hc .topbar{background:#0a1628}
 html.hc .result-area a,html.hc .ext-link{text-decoration:underline}
 
 @media(max-width:1020px) and (min-width:661px){.composer-tip,.table-help{display:none}.right-head{gap:6px;padding:8px 12px}.response-tabs .view-option{padding:6px 4px}}
-.crumb-progress{margin-left:auto;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;font-size:12px;color:#33455a}
+.progress-total{margin-top:6px;display:flex;align-items:center;gap:7px;white-space:nowrap;font-size:12px;color:#33455a}
 .mini-bar{display:inline-block;width:70px;height:5px;border-radius:3px;background:#e2e8f0;overflow:hidden}.mini-bar span{display:block;height:100%;background:#2f8f74}
 @media(prefers-reduced-motion:no-preference){.mini-bar span{transition:width .3s}}
 @media(max-width:660px){
@@ -413,10 +413,7 @@ html.hc .result-area a,html.hc .ext-link{text-decoration:underline}
     <div class="board-bottom"><span class="sample-tag">Partida cargada · esperando consulta</span></div>
   </section>
   <section class="panel right-panel" aria-label="Resultados del análisis">
-    <div class="right-head">
-      <div id="progress-action" class="progress-action"></div>
-      <nav id="crumbs" class="crumbs" aria-label="Ruta de navegación"></nav>
-      <h2 id="result-title" class="sr-only"></h2></div>
+    <h2 id="result-title" class="sr-only"></h2>
     <div id="results" class="result-area" data-aoi="respuesta" tabindex="0" role="region" aria-labelledby="result-title" aria-live="polite" aria-atomic="false"></div>
     <form class="composer" id="ask-form" data-aoi="entrada">
       <div class="composer-top"><label class="composer-label" for="question">Tu consulta</label><button type="button" class="composer-context" id="composer-context" aria-pressed="false" style="border:0;cursor:pointer;font-family:inherit">Chat general · cualquier jugada</button></div>
