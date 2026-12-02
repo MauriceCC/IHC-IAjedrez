@@ -85,7 +85,7 @@ with sync_playwright() as p:
     page.locator('#ask-form .send').click()
     expect(page.locator('#ask-form .send')).to_be_enabled(timeout=30000)
     expect(page.locator('.conv-item.selected .secondary-box')).to_contain_text('No identifiqué qué aspecto de la partida preguntas.')
-    assert page.locator('#tree .query-link').count() == linked_before
+    assert page.locator('#tree .query-link').count() == linked_before + 1
     assert 'Simulación local' not in page.locator('.conv-item.selected .secondary-box').inner_text()
     assert page.locator('.conv-item.selected .secondary-box a, .conv-item.selected .secondary-box summary, .conv-item.selected .secondary-box select').count() == 0
     expect(page.locator('.conv-item.selected .step-ask-form')).not_to_have_count(0)

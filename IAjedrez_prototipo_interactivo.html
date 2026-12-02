@@ -82,6 +82,9 @@ body{height:100dvh;display:flex;flex-direction:column}
 /* New study content reuses the approved components and fixed workspace. */
 .attached-pgn{font-size:11px;color:var(--muted);margin:10px 0}.attached-pgn pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}
 .query-link{font-size:11px;overflow-wrap:anywhere;white-space:normal}
+.step-query-link{display:block;margin-left:16px;text-align:left;font-size:10.5px;color:#4a5b72}
+.step-query-no{display:inline-block;margin-right:3px;padding:0 5px;border-radius:8px;background:#eaf1fb;color:#2f5f9e;font-size:9.5px;font-weight:700;white-space:nowrap;vertical-align:1px}
+.step.flash>.step-details{box-shadow:0 0 0 3px #9cc0f5;transition:box-shadow .3s}
 .notice.error{background:var(--red-soft);border-color:#e7b5b0;color:var(--red)}
 .player-name{display:inline-block;max-width:150px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
 @media(max-width:660px){.player-name{max-width:65px;white-space:nowrap}.composer-context{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
@@ -297,6 +300,14 @@ details.more summary::-webkit-details-marker{display:none}details.more[open] sum
 .step-ask-form{display:flex;gap:6px;margin:10px 0 0}
 .step-ask-input{flex:1;min-width:0;border:1px solid #cfd8e7;border-radius:8px;padding:7px 10px;font-size:13px;color:#23354c;background:#fff}
 .step-ask-input::placeholder{color:#8492a5}
+.step-input-wrap{position:relative;flex:1;min-width:0;display:flex;background:#fff;border-radius:8px}
+.step-input-wrap .step-ask-input{position:relative;z-index:1;width:100%;background:transparent}
+.step-ask-input.has-ghost::placeholder{color:transparent}
+.step-ghost{position:absolute;inset:0;z-index:0;overflow:hidden;white-space:pre;border:1px solid transparent;border-radius:8px;color:#9aa7b8;pointer-events:none;display:flex;align-items:center}
+.step-ghost:empty{display:none}
+.step-ghost .ghost-prefix{color:transparent}
+.step-ghost-hint{margin:3px 0 0;text-align:right;color:#738196;font-size:10px}
+.step-ghost-hint[hidden]{display:none}
 .step-ask-send{border:1px solid #1556c5;background:var(--blue);color:#fff;border-radius:8px;padding:7px 12px;font-size:12.5px;font-weight:700}
 .step-ask-send:hover{background:#1552b9}
 html.hc .chat-msg.tutor,html.hc .chain-origin{color:#0b1626}
@@ -420,7 +431,7 @@ html.hc .result-area a,html.hc .ext-link{text-decoration:underline}
       <div class="compose-controls"><div class="question-editor"><div class="question-input-wrap"><div id="autocomplete-ghost" class="autocomplete-ghost" aria-hidden="true"></div><textarea id="question" class="question" rows="1" maxlength="6000" required aria-describedby="ghost-help" placeholder="Pregunta sobre la partida…"></textarea></div><div id="ghost-controls" class="ghost-controls"><span>Completar sugerencia: <kbd>Tab</kbd></span><button id="ghost-accept" type="button">Usar sugerencia</button></div></div><button class="send" type="submit">Enviar consulta</button></div>
       <span id="ghost-help" class="sr-only" aria-live="polite"></span>
       <div id="notice" class="notice" role="status"></div>
-      <p class="composer-tip">Stockfish calcula; las explicaciones son plantillas revisadas. Pulsa <kbd>/</kbd> para escribir.</p>
+      <p class="composer-tip">Pulsa <kbd>/</kbd> para escribir.</p>
     </form>
   </section>
 </main>

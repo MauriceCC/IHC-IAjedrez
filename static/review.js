@@ -2,6 +2,9 @@
 const requestedStudy=new URLSearchParams(location.search).get('game');
 const mockTask=new URLSearchParams(location.search).get('mock');
 const taskMockEnabled=['task1','task2','plan0'].includes(mockTask);
+/* Lógica de consultas de Hellen (ChatIntents): responde localmente cuando reconoce la intención;
+   las preguntas que no reconoce siguen yendo a las plantillas del servidor. Con ?mock= se usa siempre. */
+const useIntents=question=>taskMockEnabled||ChatIntents.detect(question).length>0;
 const studyId=['mauricio','gemini'].includes(requestedStudy)?requestedStudy:'entrevista';
 const isGemini=studyId==='gemini';
 const isInterview=studyId==='entrevista';
@@ -41,6 +44,8 @@ function contextMove(context=queryContext){
 }
 /* Preguntas como «¿Qué pasó en la jugada 16?» llevan el contenido de Aprender de esa jugada a Concatenar. */
 function learnPly(question,context){const req=ChatIntents.learnRequest(question);if(!req)return null;const ply=req.number?req.number*2-(req.black?0:1):contextTargetPly(context);return ply&&game&&ply<=game.moves.length?ply:null;}
+/* Toda consulta se cuelga en «Jugadas y variantes»: de la jugada que trata o, si no nombra ninguna, de la mostrada. */
+function treePly(target){return Number.isInteger(target)&&target>0&&target<=game.moves.length?target:state.cursor;}
 function contextTargetPly(context){return context?(contextWorstRow(context)?.ply||context.end):0;}
 function contextLabel(context=queryContext){
  if(!context)return '';
@@ -91,6 +96,55 @@ function refreshGhost({userEdited=false}={}){
   input.classList.add('has-ghost');controlsBox.classList.add('visible');help.textContent=`Sugerencia ${next.text}. Pulsa Tab o flecha derecha para aceptarla; Escape para descartarla. También puedes usar el botón Usar sugerencia.`;
  }else{ghost.innerHTML='';input.classList.remove('has-ghost');controlsBox.classList.remove('visible');help.textContent='';}
  syncGhostLayer();
+}
+/* Autocompletado también en las consultas de cada paso: sugerencias ligadas a la jugada del paso.
+   Tab o → la aceptan (con el cursor al final), Esc la descarta; solo se muestra en el campo con foco. */
+let stepGhost=null;
+function stepGhostSuggestion(raw,ply){
+ if(!suggestionsEnabled)return null;
+ const row=report?.rows.find(r=>r.ply===ply),move=ply>0&&game?.sans[ply-1]?label(ply):'',isError=!!(row&&severityOf(row)),hasAlt=!!row?.best?.san?.length;
+ const options=[];
+ if(move&&isError&&hasAlt)options.push(`¿Por qué ${move} fue un error y qué alternativa era mejor?`);
+ if(move&&isError)options.push(`¿Por qué ${move} fue un error?`);
+ if(move&&hasAlt)options.push(`¿Qué alternativa era mejor en ${move}?`,`Compara ${move} con la alternativa del motor.`);
+ if(move)options.push(`¿Qué pasó después de ${move}?`,`¿Cuál es la evaluación tras ${move}?`);
+ options.push('¿Puedes explicarlo con más detalle?','¿Cuánto valen las piezas?');
+ if(!raw.trim())return {type:'inicial',text:options[0]};
+ const strip=s=>s.replace(/^\s*¿?/,''),body=strip(raw),key=GhostSuggest.normalize(body);
+ if(key.length<2)return null;
+ for(const o of options){const ob=strip(o);if(ob.length>body.length&&GhostSuggest.normalize(ob).startsWith(key))return {type:'prefijo',text:ob.slice(body.length)};}
+ const g=GhostSuggest.getGhostSuggestion({text:raw,selectedMove:move,moveClass:row?severityOf(row):null,tab:'Concatenar',hasAlternative:hasAlt});
+ return g?{type:'prefijo',text:g}:null;
+}
+function renderStepGhost(input){
+ const form=input?.closest('.step-ask-form'),layer=form?.querySelector('.step-ghost'),hint=form?.nextElementSibling;if(!layer)return;
+ const atEnd=input.selectionStart===input.value.length&&input.selectionEnd===input.value.length;
+ const s=document.activeElement===input&&atEnd&&!busy&&input.dataset.ghostDismissed!=='1'?stepGhostSuggestion(input.value,Number(form.dataset.stepPly)):null;
+ if(s&&(!stepGhost||stepGhost.input!==input||stepGhost.text!==s.text))recordGhostEvent('ghost_shown',{tipo:s.type,texto:s.text,paso:Number(form.dataset.askStep)+1});
+ if(s)stepGhost={...s,input,base:input.value};else if(stepGhost?.input===input)stepGhost=null;
+ layer.innerHTML=s?`${s.type==='prefijo'?`<span class="ghost-prefix">${esc(input.value)}</span>`:''}<span>${esc(s.text)}</span>`:'';
+ input.classList.toggle('has-ghost',!!s);
+ if(hint?.classList.contains('step-ghost-hint')){hint.hidden=!s;hint.innerHTML=s?`Completar sugerencia: <kbd>Tab</kbd><span class="sr-only"> Sugerencia: ${esc(s.text)}. Escape para descartarla.</span>`:'';}
+ if(s){const st=getComputedStyle(input);for(const k of ['fontFamily','fontSize','fontWeight','letterSpacing','lineHeight','paddingTop','paddingBottom','paddingRight','borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth'])layer.style[k]=st[k];layer.style.paddingLeft=`${parseFloat(st.paddingLeft)-input.scrollLeft}px`;}
+}
+function acceptStepGhost(input){
+ const g=stepGhost;if(!g||g.input!==input)return;
+ input.value=(g.type==='inicial'?g.text:g.base+g.text).slice(0,input.maxLength);
+ input.setSelectionRange(input.value.length,input.value.length);input.dataset.ghostDismissed='1';
+ recordGhostEvent('ghost_accepted',{tipo:g.type,texto:g.text,paso:Number(input.closest('.step-ask-form').dataset.askStep)+1});
+ stepGhost=null;renderStepGhost(input);
+}
+function bindStepGhost(){
+ const box=$('results'),field=e=>e.target.closest?.('.step-ask-input');
+ box.addEventListener('input',e=>{const input=field(e);if(!input)return;delete input.dataset.ghostDismissed;renderStepGhost(input);});
+ for(const name of ['focusin','click','keyup','select'])box.addEventListener(name,e=>{const input=field(e);if(input&&!(name==='keyup'&&['Tab','Escape'].includes(e.key)))renderStepGhost(input);});
+ box.addEventListener('focusout',e=>{const input=field(e);if(input)setTimeout(()=>renderStepGhost(input));});
+ box.addEventListener('keydown',e=>{
+  const input=field(e);if(!input||e.isComposing||!stepGhost||stepGhost.input!==input)return;
+  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();recordGhostEvent('ghost_dismissed',{tipo:stepGhost.type,texto:stepGhost.text});input.dataset.ghostDismissed='1';renderStepGhost(input);return;}
+  if(!['Tab','ArrowRight'].includes(e.key)||e.shiftKey||input.selectionStart!==input.value.length||input.selectionEnd!==input.value.length)return;
+  e.preventDefault();acceptStepGhost(input);
+ });
 }
 function acceptGhost(){
  if(!currentGhost)return;
@@ -148,14 +202,15 @@ async function askTaskMock(question,selectedContext=queryContext){
  await action(async()=>{
   await ensureReport();
   const learnTarget=learnPly(question,selectedContext);
-  const composed=ChatIntents.compose(question,learnTarget&&!selectedContext?intentData(null,learnTarget):intentData(selectedContext));
-  const targetPly=learnTarget||(selectedContext?contextTargetPly(selectedContext):0);
+  const data=learnTarget&&!selectedContext?intentData(null,learnTarget):intentData(selectedContext);
+  const composed=ChatIntents.compose(question,data);
+  const targetPly=learnTarget||(selectedContext?contextTargetPly(selectedContext):0)||ChatIntents.findMove(question,data)?.ply||(composed.highlightPlys.length===1?composed.highlightPlys[0]:0);
   const answer={target_ply:targetPly,paragraphs:composed.paragraphs,highlightPlys:composed.highlightPlys,
    suggestion:composed.suggestion,source:'Simulación local con respuestas preparadas; no usa IA generativa.'};
   const context=clone({...state,line:null,practice:null,secondary:null});
-  added={id:nextThread++,question,answer,context:{...context,queryContext:clone(selectedContext)},ply:selectedContext?targetPly:null,learn:learnTarget};
+  added={id:nextThread++,question,answer,context:{...context,queryContext:clone(selectedContext)},ply:treePly(targetPly),learn:learnTarget};
    threads.push(added);if(new URLSearchParams(location.search).get('eyetrack')==='1')recordGhostEvent('assistant_response_shown',{thread_id:added.id});remember();
-  state={cursor:selectedContext||learnTarget?targetPly:state.cursor,view:'chain',filter:state.filter,step:0,secondary:added,line:null,practice:null};
+  state={cursor:targetPly||state.cursor,view:'chain',filter:state.filter,step:0,secondary:added,line:null,practice:null};
   returnLine=returnLearn=null;selected='';
  },'Preparando respuesta…');
   if(!added)return;
@@ -187,13 +242,15 @@ function renderBoard(){if(!game)return;const pos=currentPosition(),practice=stat
  document.querySelector('.sample-tag').textContent=practice||line?'Exploración: la partida original se conserva.':`Resultado PGN: ${game.headers.Result} · ${isInterview?'negras ganan por tiempo':'motivo no especificado'}`;
 }
 function revealSelection(){const scroller=document.querySelector('.tree-scroll'),entry=$('tree').querySelector('.tree-entry.selected');if(!entry)return;const rect=entry.getBoundingClientRect(),area=scroller.getBoundingClientRect();if(rect.top<area.top||rect.bottom>area.bottom)scroller.scrollTop+=rect.top-area.top-12;}
-function queryLinks(ply){return threads.filter(t=>t.ply!==null&&t.ply===ply).map(t=>`<button type="button" class="tree-move query-link" data-thread="${t.id}">↳ ${esc(questionTitle(t.question))}</button>`).join('');}
+/* Consultas en «Jugadas y variantes»: cada pregunta principal y, debajo, las hechas dentro de sus pasos. */
+function queryLinks(ply){return threads.filter(t=>t.ply!==null&&t.ply===ply).map(t=>`<button type="button" class="tree-move query-link" data-thread="${t.id}">↳ ${esc(questionTitle(t.question))}</button>`+stepChats.filter(c=>c.threadId===t.id).map(c=>`<button type="button" class="tree-move query-link step-query-link" data-step-chat="${c.id}" title="Consulta del paso ${c.step+1}">↳ <span class="step-query-no">Paso ${c.step+1}</span> ${esc(c.question)}</button>`).join('')).join('');}
+function openStepChat(c){const t=threads.find(t=>t.id===c.threadId);if(!t)return;openThread(t);const form=$('results').querySelector(`[data-ask-step="${c.step}"][data-thread="${t.id}"]`),step=form?.closest('.step');step?.scrollIntoView({block:'center'});step?.classList.add('flash');setTimeout(()=>step?.classList.remove('flash'),1200);}
 function renderTree(){if(!game)return;let html=`<div class="tree-entry ${state.cursor===0&&!state.line&&!state.practice?'selected':''}">${button('Posición inicial','data-ply="0"')}${queryLinks(0)}</div>`;const highlighted=new Set([...threads,...stepChats].flatMap(t=>t.answer.highlightPlys||[]));
  for(let ply=1;ply<=game.moves.length;ply++){
   const row=report?.rows.find(r=>r.ply===ply),qs=threads.filter(t=>t.ply===ply);
   const sev=severityOf(row),sym=sev&&SEVERITY.find(s=>s.id===sev).symbol;
    const selectedContext=queryContext&&ply>=queryContext.start&&ply<=queryContext.end;
-    html+=`<div class="tree-entry ${ply%2?'white-move':'black-move'} ${focusPly()===ply?'selected':''} ${selectedContext?'context-selected':''} ${highlighted.has(ply)?'ghost-highlight':''}"><div class="tree-move-row"><button type="button" class="tree-move" data-ply="${ply}" ${focusPly()===ply?'aria-current="step"':''}><span>${esc(label(ply))}${sev&&reviewed.has(ply)?' <span class="rev-mark" title="Revisado" aria-label="revisado">✓</span>':''}</span>${qs.length?`<span class="query-count" title="Consultas vinculadas a esta jugada">${qs.length} ${qs.length===1?'consulta':'consultas'}</span>`:''}</button>${sev?`<button type="button" class="flag tree-error-link sev-${sev}" data-error-ply="${ply}" title="Seleccionar ${esc(label(ply))}" aria-label="Seleccionar ${esc(row.kind)} de ${esc(label(ply))}">${sym}</button>`:''}</div>${qs.length?`<div class="branch-wrap">${qs.map(t=>`<button type="button" class="tree-move query-link" data-thread="${t.id}">↳ ${esc(questionTitle(t.question))}</button>`).join('')}</div>`:''}</div>`;
+    html+=`<div class="tree-entry ${ply%2?'white-move':'black-move'} ${focusPly()===ply?'selected':''} ${selectedContext?'context-selected':''} ${highlighted.has(ply)?'ghost-highlight':''}"><div class="tree-move-row"><button type="button" class="tree-move" data-ply="${ply}" ${focusPly()===ply?'aria-current="step"':''}><span>${esc(label(ply))}${sev&&reviewed.has(ply)?' <span class="rev-mark" title="Revisado" aria-label="revisado">✓</span>':''}</span>${qs.length?`<span class="query-count" title="Consultas vinculadas a esta jugada">${qs.length} ${qs.length===1?'consulta':'consultas'}</span>`:''}</button>${sev?`<button type="button" class="flag tree-error-link sev-${sev}" data-error-ply="${ply}" title="Seleccionar ${esc(label(ply))}" aria-label="Seleccionar ${esc(row.kind)} de ${esc(label(ply))}">${sym}</button>`:''}</div>${qs.length?`<div class="branch-wrap">${queryLinks(ply)}</div>`:''}</div>`;
  }
  if(state.line)html+=`<div class="branch-wrap"><div class="branch-label">Variante en el tablero</div><span>${esc(state.line.name)}</span>${button('Volver al análisis','data-back-line')}</div>`;
  $('tree').innerHTML=html;
@@ -239,13 +296,13 @@ function responseSteps(paragraphs){
  });
 }
 function stepChat(thread,i){const ply=thread.answer.target_ply||thread.answer.highlightPlys?.[0]||0,list=stepThreads(ply,i,thread.id),pending=pendingChat?.threadId===thread.id&&pendingChat.step===i?pendingChat.question:null,skip=clarificationResolved(thread);clarificationStatus(thread,i);
-  return `${list.length||pending?`<div class="step-chat" role="log" aria-live="polite" aria-label="Consultas del paso ${i+1}">${list.map(stepAnswer).join('')}${pending?`<div class="chat-msg user"><p>${esc(pending)}</p></div><div class="chat-msg tutor pending"><p>Consultando…</p></div>`:''}</div>`:''}${skip?'':`${stepOptions(thread,ply,i)}<form class="step-ask-form" data-ask-step="${i}" data-step-ply="${ply}" data-thread="${thread.id}"><label class="sr-only" for="step-ask-${thread.id}-${i}">Consulta sobre el paso ${i+1}</label><input id="step-ask-${thread.id}-${i}" class="step-ask-input" maxlength="600" autocomplete="off" placeholder="¿Qué quieres aclarar de este paso?"><button type="submit" class="step-ask-send">Preguntar</button></form>`}`;}
+  return `${list.length||pending?`<div class="step-chat" role="log" aria-live="polite" aria-label="Consultas del paso ${i+1}">${list.map(stepAnswer).join('')}${pending?`<div class="chat-msg user"><p>${esc(pending)}</p></div><div class="chat-msg tutor pending"><p>Consultando…</p></div>`:''}</div>`:''}${skip?'':stepOptions(thread,ply,i)}${`<form class="step-ask-form" data-ask-step="${i}" data-step-ply="${ply}" data-thread="${thread.id}"><label class="sr-only" for="step-ask-${thread.id}-${i}">Consulta sobre el paso ${i+1}</label><span class="step-input-wrap"><span class="step-ghost" aria-hidden="true"></span><input id="step-ask-${thread.id}-${i}" class="step-ask-input" maxlength="600" autocomplete="off" aria-describedby="step-ghost-help-${thread.id}-${i}" placeholder="¿Qué quieres aclarar de este paso?"></span><button type="submit" class="step-ask-send">Preguntar</button></form><p class="step-ghost-hint" id="step-ghost-help-${thread.id}-${i}" aria-live="polite" hidden></p>`}`;}
 /* Una consulta de paso queda anidada en su respuesta; no crea una rama de jugada. */
 function threadPly(target,base){const has=p=>report.rows.some(r=>r.ply===p);return has(target)?target:has(target-1)?target-1:has(base)?base:report.ranking[0].ply;}
 async function askStep(question,step,ply=0,threadId=null){question=question.trim();if(!question||busy)return;let added=null;pendingChat={ply,step,question,threadId};renderResult();
  try{await action(async()=>{
   let answer;
-  if(taskMockEnabled){const parent=threads.find(t=>t.id===threadId),context=parent?.context.queryContext||null,data=intentData(context,ply);answer=ChatIntents.compose(question,data);answer={target_ply:ply,paragraphs:answer.paragraphs,highlightPlys:answer.highlightPlys};}
+  if(useIntents(question)){const parent=threads.find(t=>t.id===threadId),context=parent?.context.queryContext||null,data=intentData(context,ply);answer=ChatIntents.compose(question,data);answer={target_ply:ply,paragraphs:answer.paragraphs,highlightPlys:answer.highlightPlys};}
   else {const parent=threads.find(t=>t.id===threadId),context=parent?.context.queryContext;const move=game.sans[ply-1]?label(ply):'';const stepText=responseSteps(parent?.answer.paragraphs||[])[step]||'';const conversationalContext=`Jugada asociada: ${move}. Seguimiento del paso ${step+1} de «${questionTitle(parent?.question||'').slice(0,80)}». ${stepText.slice(0,180)}`;answer=await api('review/query',{question,ply,step,context:[context?contextLabel(context).slice(0,60):'',conversationalContext].filter(Boolean).join(' | ').slice(0,500)});}
     added={id:nextStepChat++,threadId,ply,step,question,answer};stepChats.push(added);recordUsefulTurn(answer);if(new URLSearchParams(location.search).get('eyetrack')==='1')recordGhostEvent('assistant_response_shown',{thread_id:added.id,seguimiento:true});renderTree();
  },'Respondiendo dentro del paso…');}
@@ -278,9 +335,9 @@ function render(){if(!game)return;if(report&&(threads.length||state.secondary||s
 function renderSuggestion(){refreshGhost();}
 function jump(ply,view=state.view,track=true,filter=state.filter){if(track)remember();state={cursor:ply,view,filter,step:0,secondary:null,line:null,practice:null};returnLine=returnLearn=null;selected='';render();revealSelection();$('results').scrollTop=0;}
 /* Chat general: consulta sobre cualquier jugada; cada envío añade una respuesta nueva a la conversación principal. */
-async function ask(question){question=question.trim();if(!question||busy)return;const selectedContext=clone(queryContext),hadObject=PromptSuggest.hasObject(question);recordGhostEvent('prompt_sent',{texto:question,tenia_contexto:!!selectedContext,tenia_objeto:hadObject,editado_tras_aceptar:!!acceptedPromptText&&editedAfterAcceptance});if(hadObject)specificPromptsSent++;acceptedPromptText=null;editedAfterAcceptance=false;ghostDismissed=false;currentGhost=null;clearTimeout(ghostTimer);if(taskMockEnabled){await askTaskMock(question,selectedContext);return;}let added=null;
+async function ask(question){question=question.trim();if(!question||busy)return;const selectedContext=clone(queryContext),hadObject=PromptSuggest.hasObject(question);recordGhostEvent('prompt_sent',{texto:question,tenia_contexto:!!selectedContext,tenia_objeto:hadObject,editado_tras_aceptar:!!acceptedPromptText&&editedAfterAcceptance});if(hadObject)specificPromptsSent++;acceptedPromptText=null;editedAfterAcceptance=false;ghostDismissed=false;currentGhost=null;clearTimeout(ghostTimer);if(useIntents(question)){await askTaskMock(question,selectedContext);return;}let added=null;
    await action(async()=>{const currentState=state.secondary?clone(state.secondary.context):clone({...state,line:null,practice:null,secondary:null});const contextLabelForRequest=selectedContext?contextLabel(selectedContext):null;const learnTarget=learnPly(question,selectedContext);const contextPly=learnTarget||contextTargetPly(selectedContext);const answer=await api('review/query',{question,context:contextLabelForRequest,ply:contextPly,step:state.step});await ensureReport();
-    added={id:nextThread++,question,answer,context:{...currentState,queryContext:clone(selectedContext)},ply:selectedContext?threadPly(answer.target_ply,contextPly):null,learn:learnTarget};threads.push(added);recordUsefulTurn(answer);if(new URLSearchParams(location.search).get('eyetrack')==='1')recordGhostEvent('assistant_response_shown',{thread_id:added.id});remember();
+    added={id:nextThread++,question,answer,context:{...currentState,queryContext:clone(selectedContext)},ply:treePly(learnTarget||(selectedContext?threadPly(answer.target_ply,contextPly):answer.target_ply)),learn:learnTarget};threads.push(added);recordUsefulTurn(answer);if(new URLSearchParams(location.search).get('eyetrack')==='1')recordGhostEvent('assistant_response_shown',{thread_id:added.id});remember();
    state={cursor:learnTarget||(selectedContext?answer.target_ply:currentState.cursor),view:'chain',filter:state.filter,step:currentState.step||0,secondary:added,line:null,practice:null};returnLine=returnLearn=null;selected='';
  },'Stockfish contrasta tu consulta. La primera revisión de la partida puede tardar unos minutos…');
   if(!added)return;$('question').value='';resetGhostIdle();render();revealSelection();showMobilePanel('right-panel');const entry=document.getElementById('t-'+added.id);entry?.scrollIntoView({block:'nearest'});typeTutorReply(entry?.querySelector('.secondary-box'));}
@@ -331,9 +388,10 @@ function bind(){
    e.preventDefault();acceptGhost();
   });
   if('ResizeObserver'in window)new ResizeObserver(syncGhostLayer).observe($('question'));
+  bindStepGhost();
   window.addEventListener('resize',syncGhostLayer);
  document.querySelector('.mobile-panel-switch').onclick=e=>{const b=e.target.closest('[data-panel]');if(b)showMobilePanel(b.dataset.panel);};
-  $('tree').onclick=e=>{if(busy)return;const b=e.target.closest('button');if(!b)return;if(b.dataset.errorPly){selectQueryContext(Number(b.dataset.errorPly),e.shiftKey);showErrorInConcatenar(Number(b.dataset.errorPly));}else if(b.dataset.ply!==undefined){const ply=Number(b.dataset.ply);selectQueryContext(ply,e.shiftKey);jump(ply);}else if(b.dataset.thread){const t=threads.find(t=>t.id===Number(b.dataset.thread));{openThread(t);return;}remember();state={cursor:t.answer.target_ply,view:'chain',filter:state.filter,step:t.context.step,secondary:t,line:null,practice:null};returnLine=returnLearn=null;render();revealSelection();showMobilePanel('right-panel');}else if(b.hasAttribute('data-back-line'))restoreLine();};
+  $('tree').onclick=e=>{if(busy)return;const b=e.target.closest('button');if(!b)return;if(b.dataset.errorPly){selectQueryContext(Number(b.dataset.errorPly),e.shiftKey);showErrorInConcatenar(Number(b.dataset.errorPly));}else if(b.dataset.ply!==undefined){const ply=Number(b.dataset.ply);selectQueryContext(ply,e.shiftKey);jump(ply);}else if(b.dataset.stepChat){const c=stepChats.find(c=>c.id===Number(b.dataset.stepChat));if(c)openStepChat(c);return;}else if(b.dataset.thread){const t=threads.find(t=>t.id===Number(b.dataset.thread));{openThread(t);return;}remember();state={cursor:t.answer.target_ply,view:'chain',filter:state.filter,step:t.context.step,secondary:t,line:null,practice:null};returnLine=returnLearn=null;render();revealSelection();showMobilePanel('right-panel');}else if(b.hasAttribute('data-back-line'))restoreLine();};
  $('board').onclick=e=>{const b=e.target.closest('[data-square]');if(b)square(b.dataset.square);};
     $('results').onclick=e=>{if(busy||e.target.closest('a,summary'))return;const option=e.target.closest('[data-step-option]');if(option){recordGhostEvent('option_clicked',{texto:option.textContent.trim(),paso:Number(option.dataset.step)+1});askStep(option.dataset.stepOption,Number(option.dataset.step),Number(option.dataset.stepPly),Number(option.dataset.thread));return;}const follow=e.target.closest('[data-followup]');if(follow){recordGhostEvent('followup_clicked',{texto:follow.textContent.trim()});const parent=threads.find(t=>t.id===Number(follow.dataset.thread));queryContext=clone(parent?.context.queryContext||{start:parent?.answer.target_ply||0,end:parent?.answer.target_ply||0});contextAnchor=queryContext.start;renderQueryContext();ask(follow.dataset.followup);return;}const nextFollow=e.target.closest('[data-followup-next]');if(nextFollow){recordGhostEvent('followup_clicked',{texto:nextFollow.textContent.trim()});const target=Number(nextFollow.dataset.followupNext),row=report?.rows.find(r=>r.ply===target);if(row){selectQueryContext(row.ply);showErrorInConcatenar(row.ply);}return;}const filter=e.target.closest('[data-filter]');if(filter){state.filter=filter.dataset.filter;renderResult();$('results').querySelector(`[data-filter="${state.filter}"]`).focus({preventScroll:true});return;}const toggle=e.target.closest('[data-toggle-reviewed]');if(toggle){toggleReviewed(Number(toggle.dataset.toggleReviewed));renderTree();renderResult();return;}const pending=e.target.closest('[data-next-pending]');if(pending){const row=nextPending();if(row)jump(row.ply,'chain');return;}const preview=e.target.closest('[data-preview]');if(preview){action(()=>previewSuggestion(Number(preview.dataset.preview)));return;}const row=e.target.closest('[data-jump]');if(row){jump(Number(row.dataset.jump),'chain');return;}const b=e.target.closest('button');if(!b)return;
   if(b.dataset.chatLine){const [id,j]=b.dataset.chatLine.split(':').map(Number);action(()=>openLine(stepChats.find(c=>c.id===id).answer.lines[j]));return;}

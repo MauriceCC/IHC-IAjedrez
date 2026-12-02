@@ -10,7 +10,7 @@
   {id:'valor_piezas',re:/\b(?:valor|valen|vale)\b[^?]*\b(?:pieza|piezas)\b|\b(?:pieza|piezas)\b[^?]*\b(?:valor|valen|vale)\b/},
   {id:'donde_error',re:/\b(?:donde me equivoque|no recuerdo|no se donde|en que jugada falle)\b/},
   {id:'peor_error',re:/\b(?:peor|mayor)\b[^?]*\b(?:error|jugada|falle|falla)\b|\b(?:cual fue|identifica|resume)\b[^?]*\berrores?\b|\bcometid[oa]s?\b/},
-  {id:'por_que_error',re:/^(?:(?:y )?por que|porque|explica eso|que significa)\b|\b(?:por que|porque)\b[^?]*\b(?:error|grave|mala|incorrecta?|perdi|perdio|debil|blunder)\b|\b(?:que paso|que causa)\b[^?]*\b(?:error|jugada)\b/},
+  {id:'por_que_error',re:/^(?:(?:y )?por que|porque|explica eso|que significa)\b|\b(?:por que|porque)\b[^?]*\b(?:error|grave|mala|incorrecta?|perdi|perdio|debil|blunder)\b|\b(?:que paso|que causa)\b[^?]*\b(?:error|jugada)\b|\b(?:que paso|que ocurrio|que sucedio) en\b/},
   {id:'alternativa',re:/\b(?:que (?:podria|pude|podia|puedo|debi|deberia)(?: haber)? (?:hacer|hecho)(?! el rival)|que debi jugar|que podia jugar|en lugar de|otra jugada|alternativa|mejor jugada|y si)\b/},
   {id:'continuacion',re:/\b(?:y despues|que paso despues|como sigue|continuacion|que respondio|que podia hacer el rival)\b/},
   {id:'evaluacion',re:/\b(?:evaluacion|ventaja|quien esta mejor|quien gana|como queda)\b/},

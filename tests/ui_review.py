@@ -29,7 +29,7 @@ with sync_playwright() as p:
     expect(page.locator('.conv-item.selected .step-ask-form')).to_have_count(
         page.locator('.conv-item.selected .step').count()
     )
-    expect(page.locator('#tree .query-link')).to_have_count(0)
+    expect(page.locator('#tree .query-link')).to_have_count(1)
 
     page.locator('#question').fill('¿Qué pasó en la jugada 9?')
     page.locator('#ask-form .send').click()

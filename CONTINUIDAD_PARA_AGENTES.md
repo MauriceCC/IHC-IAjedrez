@@ -4,6 +4,8 @@
 
 Se eliminaron las pestañas Concatenar/Aprender y los atajos 1–2: el panel derecho es solo Concatenar. El contenido de Aprender (temas por jugada, candidata del motor, «Ver en mi partida», «Practicar desde aquí» y enlace a Lichess) aparece como tarjeta `.learn-inline` dentro de la respuesta cuando la consulta pregunta qué pasó o qué se podía hacer en una jugada («¿Qué podría hacer en la jugada 16…?», «¿Qué pasó en la jugada 16?»). La detección está en `ChatIntents.learnRequest` (`static/chat-intents.js`); «jugada N» se interpreta como la de blancas salvo que se mencione negras/rival o `N…`. Sin número usa el chip de contexto.
 
+Consultas: por defecto se usa la lógica de Hellen (`ChatIntents.compose`, antes solo con `?mock=task1`) cuando `ChatIntents.detect` reconoce la intención, tanto en la consulta principal como en las de cada paso (`useIntents` en `static/review.js`). Las preguntas no reconocidas (p. ej. «¿Era mate después de 19…Td2+?») siguen yendo a `/api/review/query`. Con `?mock=` todo va a ChatIntents.
+
 Atajos añadidos: N recorre los errores pendientes por tipo (graves → errores → imprecisiones, cada tipo en orden de la partida) y marca cada uno como revisado. Mayús + Supr reinicia la conversación y el contador de revisados, con confirmación; no se usa Alt + Mayús + R porque choca con atajos del sistema en el equipo del usuario. La tarjeta se genera con `learnCard(ply)` en `static/study-ui.js`; si no hay tema preparado para esa jugada, muestra una tarjeta genérica con la candidata y la práctica.
 
 ## Mejoras IHC según checklist (19 nov. 2026)

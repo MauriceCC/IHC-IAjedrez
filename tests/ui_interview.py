@@ -27,7 +27,7 @@ with sync_playwright() as p:
     expect(page.locator('#ask-form .send')).to_be_enabled(timeout=300000)
     expect(page.locator('.conv-item.selected .secondary-box')).to_be_visible()
     expect(page.locator('.conv-item.selected .step-ask-form').first).to_be_visible()
-    expect(page.locator('#tree .query-link')).to_have_count(0)
+    expect(page.locator('#tree .query-link')).to_have_count(1)
 
     expect(page.locator('.conv-item.selected .step')).not_to_have_count(0)
 
