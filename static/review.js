@@ -291,6 +291,17 @@ function square(sq){if(busy||!state.practice)return;const p=state.practice;if(p.
  if(moves.length===1){action(()=>practiceMove(moves[0]));return;}if(moves.length>1){p.promotion=moves;renderResult();return;}
  const piece=pos.pieces[sq];if(piece&&(piece===piece.toUpperCase())===(pos.turn==='blancas')){selected=sq;p.promotion=null;renderBoard();renderResult();}else boardWarning('Esa casilla no es válida: elige una pieza blanca y luego un destino marcado.');}
 async function openLine(line){if(!line.moves.length)return;remember();if(state.line&&returnLine)state=returnLine;returnLine=clone(state);state.line={...clone(line),offset:1,focus:focusPly()};const pos=await api('position',{moves:game.moves.slice(0,line.base).concat(line.moves.slice(0,1))});state.line.position=pos;state.line.sans=pos.sans;render();$('results').scrollTop=0;}
+/* Reinicia la conversación y el progreso de revisión (Mayús + Supr, con confirmación). Conserva la jugada mostrada. */
+function resetConversation(){
+ if(busy||!game)return;
+ if(!threads.length&&!stepChats.length&&!queryContext&&!$('question').value.trim()&&!reviewed.size)return;
+ if(!confirm('¿Reiniciar la conversación? Se borrarán todas las consultas y respuestas, y el contador de revisados volverá a cero.'))return;
+ threads=[];stepChats=[];nextThread=1;nextStepChat=1;chainSeen={};pendingChat=null;clarificationLogged.clear();
+ queryContext=null;contextAnchor=null;nextGhostSuggestion=null;turnsSinceUseful=0;backStack.length=0;reviewed.clear();lastReviewed=null;writeStore('reviewed',[]);
+ state={cursor:state.practice||state.line?focusPly():state.cursor,view:'chain',filter:state.filter,step:0,secondary:null,line:null,practice:null};
+ returnLine=returnLearn=null;selected='';$('question').value='';resetGhostIdle();recordGhostEvent('conversation_reset',{});
+ render();$('results').scrollTop=0;$('question').focus();
+}
 function restoreLine(){if(returnLine){state=returnLine;returnLine=null;render();}}
 function bind(){
   for(const [id,end] of [['first',false],['last',true]])$(id).onclick=()=>{if(!busy&&game){const ply=end?game.moves.length:0;selectQueryContext(ply);jump(ply,state.view,false);}};

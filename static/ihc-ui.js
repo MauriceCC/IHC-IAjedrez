@@ -144,6 +144,7 @@ function initShortcuts(){
   if(e.key==='Escape'){if(!typing&&!menu.matches(':popover-open')&&exitMode())e.preventDefault();return;}
   if(typing||!game)return;
   if(e.altKey){if(e.key==='ArrowLeft'){e.preventDefault();goBack();}return;}
+  if(e.shiftKey&&e.key==='Delete'){e.preventDefault();resetConversation();return;}
   const click=id=>{const el=$(id);if(el&&!el.disabled){e.preventDefault();el.click();}};
   if(e.key==='ArrowLeft')click('prev');
   else if(e.key==='ArrowRight')click('next');
