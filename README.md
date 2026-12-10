@@ -97,6 +97,11 @@ La descripción suministrada de los artículos orienta la interacción; no equiv
 
 ### Evaluación integrada: Fitts, KLM y KLM-Fitts
 
+**Mapa final de mirada:** al pulsar **Finalizar evaluación** se detiene la captura
+y se abre el mapa sobre vistas registradas de IAjedrez, con filtros por sesión,
+tarea y estado, resumen por regiones, opacidad y exportaciones PNG/CSV. No se muestra
+durante las tareas. Consulta [uso, ponderación temporal, privacidad y límites](docs/MAPA_FINAL_MIRADA.md).
+
 Disponible en `/?game=entrevista&evaluation=1&fitts=1&klm=1&eyetrack=1&debug=1&pid=P01`.
 Abre **Menú → Evaluación IHC** para activar métodos independientemente, configurar
 tareas y alternativas, consultar los seis paneles y exportar CSV/JSON. El diálogo
@@ -113,7 +118,7 @@ Consulta [arquitectura, uso, fórmulas, criterios y limitaciones](docs/EVALUACIO
 Pruebas nuevas: `node --test tests/test_evaluation.js` y
 `venv/bin/python tests/ui_usability.py`.
 
-La mirada se activa en el análisis con `?eyetrack=1` (por ejemplo, `http://127.0.0.1:8765/?game=entrevista&eyetrack=1&pid=TEST&debug=1&aoi=1`) o explícitamente desde el panel de evaluación integrado. **Incluye `game=entrevista`** (o `mauricio`/`gemini`): sin `game`, `/` abre la portada, que no carga el seguimiento. Solicita consentimiento antes de pedir la cámara; WebGazer no se carga hasta activar este método. Necesita HTTPS o `localhost`/`127.0.0.1`. Mide zonas grandes, no elementos individuales. El video se procesa en el navegador, no se guarda ni se transmite. La descarga JSON/CSV original aparece con `debug=1` en **Menú → Evaluación IHC → Atención visual**; el overlay AOI requiere además `&aoi=1`. `Ctrl+Shift+K` recalibra y, con `?debug=1&heatmap=1`, la tecla `H` apaga/enciende el mapa. El botón para detener la cámara también está disponible sin `debug=1`.
+La mirada se activa en el análisis con `?eyetrack=1` (por ejemplo, `http://127.0.0.1:8765/?game=entrevista&eyetrack=1&pid=TEST`) o explícitamente desde el panel de evaluación integrado. **Incluye `game=entrevista`** (o `mauricio`/`gemini`): sin `game`, `/` abre la portada, que no carga el seguimiento. Solicita consentimiento antes de pedir la cámara; WebGazer no se carga hasta activar este método. Necesita HTTPS o `localhost`/`127.0.0.1`. El video se procesa en el navegador y no se guarda ni transmite. Las vistas de la interfaz usadas por el mapa final sí se respaldan localmente, según el consentimiento. La descarga JSON/CSV original aparece con `debug=1` en **Menú → Evaluación IHC → Atención visual**; el overlay AOI opcional requiere `&aoi=1`. `Ctrl+Shift+K` recalibra. El antiguo `heatmap=1`/atajo H ya no muestra mapas en vivo: el mapa solo aparece después de finalizar. El botón para detener la cámara también está disponible sin `debug=1`.
 
 ### Iniciar el seguimiento en Linux
 

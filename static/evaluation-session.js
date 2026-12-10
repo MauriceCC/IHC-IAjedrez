@@ -34,7 +34,7 @@
    if(enabled&&activeRun)activeRun.interruptions.push({reason:'eye_activation',t:now()});
    if(enabled&&!root.EyeTracking){
     eyeLoading??=new Promise((resolve,reject)=>{
-     const script=document.createElement('script');script.src='/static/eyetrack.js?v=evaluation-1';script.onload=resolve;script.onerror=()=>reject(Error('No se pudo cargar eye tracking.'));document.body.append(script);
+     const script=document.createElement('script');script.src='/static/eyetrack.js?v=final-heatmap-1';script.onload=resolve;script.onerror=()=>reject(Error('No se pudo cargar eye tracking.'));document.body.append(script);
     });await eyeLoading;
    }
    if(root.EyeTracking){const ok=await root.EyeTracking.setEnabled(enabled);if(ok===false)throw Error('Termina la calibración antes de desactivar eye tracking.');}
@@ -85,16 +85,17 @@
   activeRun.end_t=t;activeRun.status=status;record('task_end',{run_id:activeRun.id,status});activeRun=null;finishOnClick=false;armed=null;save();notify();
  }
  function analyse(){const fitts=C.fittsAnalysis(session.fitts);return {fitts,tasks:session.runs.map(run=>C.taskResult(run,session.tasks.find(t=>t.id===run.task_id),fitts.models)).filter(Boolean)};}
- function close(){if(ended)return;if(activeRun)finishTask('incompleta');if(blockStart!==null&&session.methods.klm){const t=now();session.actions.push(tag({op:'R',t,start_t:blockStart,duration_ms:Math.max(0,t-blockStart),source:'review_controls',partial:true}));}blockStart=null;blocks.clear();root.EyeTracking?.stop();capture.stop();responseObserver.disconnect();ended=true;session.fin_t=now();session.status='finalizada';record('session_end');clearInterval(backupTimer);save();notify();}
+ function close({present=true}={}){if(ended)return;if(activeRun)finishTask('incompleta');if(blockStart!==null&&session.methods.klm){const t=now();session.actions.push(tag({op:'R',t,start_t:blockStart,duration_ms:Math.max(0,t-blockStart),source:'review_controls',partial:true}));}blockStart=null;blocks.clear();root.EyeTracking?.stop();capture.stop();responseObserver.disconnect();api.gazeContext?.stop();ended=true;session.fin_t=now();session.status='finalizada';record('session_end');clearInterval(backupTimer);save();notify();if(present&&session.eye?.gaze?.length)queueMicrotask(()=>root.GazeHeatmap?.open(session));}
  function exportData(){save();return {...session,analysis:analyse(),clock:{unit:'unix_ms',source:'Date.now anchor + performance.now monotonic',inicio_t:session.inicio_t},protocol:{onset_idle_ms:180,min_path_px:3,max_release_pause_ms:350,min_mt_ms:60,max_mt_ms:5000,width:'central chord of rectangular target along approach',throughput:'arithmetic mean of ID / observed_MT_seconds; geometric ID; not ISO effective throughput',fit:{min_samples:12,min_distinct_ID_rounded_0_1:4,min_ID_span:1,min_R2:.5,requires_nonnegative_intercept:true,requires_positive_slope:true},klm_variant:'K+B; M/H declared, not inferred; P classic or frozen pre-task Fitts prediction'}};}
  function eyeState(enabled){session.methods.eye=enabled;record('eye_state',{enabled});notify();}
  const api={session,now,record,setMethod,putTask,setDeviceProfile,armTask,startTask,finishTask,blocking,analyse,close,save,exportData,capture,eyeState,get activeRun(){return activeRun;},get armed(){return armed;},get persistenceError(){return persistenceError;},subscribe(fn){observers.add(fn);return ()=>observers.delete(fn);}};
  root.IHCEvaluation=api;
+ if(root.GazeViews)api.gazeContext=root.GazeViews.create(api);
  const results=document.getElementById('results'),responseObserver=new MutationObserver(()=>blocking('review',results?.getAttribute('aria-busy')==='true'));
  if(results){responseObserver.observe(results,{attributes:true,attributeFilter:['aria-busy']});blocking('review',results.getAttribute('aria-busy')==='true');}
  window.addEventListener('pagehide',()=>responseObserver.disconnect(),{once:true});
  session.methods.fitts=params.get('fitts')==='1';session.methods.klm=params.get('klm')==='1';
  if(session.methods.klm&&blocks.size)blockStart=now();
  refreshCapture();record('session_start');backupTimer=setInterval(save,10000);
- window.addEventListener('pagehide',close,{once:true});
+ window.addEventListener('pagehide',()=>close({present:false}),{once:true});
 })(window);

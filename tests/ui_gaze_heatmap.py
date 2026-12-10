@@ -1,0 +1,163 @@
+"""Final gaze heatmap on the real UI; WebGazer camera predictions simulated."""
+from pathlib import Path
+import csv
+import json
+import shutil
+import struct
+import sys
+from urllib.parse import urlsplit
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from app import app
+from fastapi.testclient import TestClient
+from ui_eyetrack import MOCK
+
+EXTRA = """
+const setListener=webgazer.setGazeListener;
+webgazer.setGazeListener=function(fn){setListener.call(this,data=>fn(window.usePoint?window.testPoint:data));};
+webgazer.pause=function(){};webgazer.resume=async function(){};
+"""
+
+
+def run():
+    with TestClient(app) as client, sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=shutil.which('google-chrome'))
+        page = browser.new_page(viewport={'width': 1440, 'height': 1000})
+        errors = []
+        page.on('pageerror', lambda e: errors.append(str(e)))
+
+        def route(route):
+            req = route.request
+            url = urlsplit(req.url)
+            if url.hostname != 'localhost':
+                route.abort()
+                return
+            if url.path == '/static/vendor/webgazer-3.5.3.js':
+                route.fulfill(body=MOCK + EXTRA, content_type='application/javascript')
+                return
+            headers = {'Content-Type': req.headers['content-type']} if 'content-type' in req.headers else {}
+            response = client.request(req.method, url.path + ('?' + url.query if url.query else ''), content=req.post_data, headers=headers)
+            route.fulfill(status=response.status_code, body=response.content, content_type=response.headers.get('content-type', 'text/plain'))
+
+        page.route('**/*', route)
+        page.clock.install()
+        page.goto('http://localhost:8765/?game=entrevista&evaluation=1&eyetrack=1&fitts=1&klm=1&debug=1&heatmap=1&pid=HEAT_TEST')
+        page.locator('[data-choice="yes"]').click()
+        expect(page.locator('.et-cal')).to_be_visible()
+        assert page.locator('.et-heat,#gaze-review-stage').count() == 0
+        for _ in range(9):
+            page.clock.run_for(1000)
+            for click in range(5):
+                page.locator('.et-dot').click()
+                if click < 4:
+                    page.clock.run_for(400)
+        assert page.evaluate('window.__gazeLog.length') == 0
+        page.clock.run_for(15100)
+        expect(page.locator('#et-state')).to_contain_text('Seguimiento activo')
+
+        def look(selector,ms=1600):
+            box = page.locator(selector).bounding_box()
+            page.evaluate('(p)=>{window.usePoint=true;window.testPoint=p}', {'x': box['x']+70, 'y': box['y']+70})
+            page.clock.run_for(ms)
+
+        look('#board')
+        assert page.evaluate('window.__gazeLog.some(s=>s.valid&&s.aoi==="tablero")')
+        assert page.locator('.et-heat,#gaze-review-stage').count() == 0
+        assert page.evaluate("(()=>{try{GazeHeatmap.open(IHCEvaluation.session);return false}catch{return true}})()")
+        page.evaluate("async()=>{for(let i=0;i<5;i++)await ask('¿Cuánto valen las piezas?');document.querySelector('#results').scrollTop=0}")
+        look('#results')
+        page.evaluate("()=>{IHCEvaluation.putTask({id:'reading',name:'Lectura (fixture)',start:{type:'manual'},end:{type:'manual'},methods:[{id:'read',name:'Lectura',sequence:'M'}]});IHCEvaluation.startTask('reading','read')}")
+        look('#results')
+        page.evaluate("IHCEvaluation.finishTask('completada')")
+        first = page.evaluate('window.__gazeLog.filter(s=>s.valid&&s.aoi==="respuesta").at(-1)')
+        page.evaluate("document.querySelector('#results').scrollTop=180")
+        look('#results')
+        second = page.evaluate('window.__gazeLog.filter(s=>s.valid&&s.aoi==="respuesta").at(-1)')
+        assert first['view_id'] != second['view_id'], page.evaluate("({scroll:document.querySelector('#results').scrollTop,height:document.querySelector('#results').clientHeight,full:document.querySelector('#results').scrollHeight,views:IHCEvaluation.session.gaze_views.views.map(v=>({id:v.id,scroll:v.scroll}))})")
+        assert second['content_y'] > first['content_y']
+        page.locator('#next').click()
+        look('#board')
+        assert page.evaluate('IHCEvaluation.session.gaze_views.views.some(v=>v.state.cursor===1)')
+        page.set_viewport_size({'width':1200,'height':900})
+        page.clock.run_for(1000)
+        assert page.evaluate("window.__gazeLog.some(s=>s.invalid_reason==='viewport_cambio_requiere_recalibrar')")
+        page.set_viewport_size({'width':1440,'height':1000})
+        look('#board')
+
+        # UI snapshots must not contain webcam elements or sensitive input values.
+        page.evaluate("()=>{const p=document.createElement('input');p.type='password';p.value='SECRET_NEVER_STORE';document.querySelector('#results').append(p)}")
+        look('#board')
+        assert page.evaluate("[...IHCEvaluation.gazeContext.frames.values()].every(html=>!html.includes('SECRET_NEVER_STORE')&&!html.includes('webgazerVideoFeed'))")
+        assert page.evaluate("window.__gazeLog.every(s=>s.phase==='evaluation'&&s.session_id===IHCEvaluation.session.id)")
+        assert page.evaluate('GazeHeatmapCore.analyse(IHCEvaluation.exportData(),{task:"reading"}).attention_ms') > 0
+
+        # Archive fixture has no invented gaze samples; session filters cannot mix it.
+        page.evaluate("EvaluationStore.save({version:1,id:'archive-empty',pid:'ARCHIVE',status:'finalizada',inicio_t:0,fin_t:1000,fitts:[],runs:[],tasks:[],eye:{gaze:[]}})")
+        page.locator('[popovertarget="toolbar-menu"]').click()
+        page.locator('#evaluation-open').click()
+        expect(page.locator('#gaze-review-controls')).to_have_count(0)
+        page.get_by_role('button',name='Finalizar evaluación',exact=True).click()
+        expect(page.locator('#gaze-review-controls')).to_be_visible()
+        expect(page.locator('#gh-png')).to_be_enabled(timeout=15000)
+        assert page.evaluate('window.cameraStops') == 1
+        count = page.evaluate('window.__gazeLog.length')
+        page.clock.run_for(1000)
+        assert page.evaluate('window.__gazeLog.length') == count
+        assert page.evaluate('IHCEvaluation.capture.controller===null')
+        assert page.evaluate('IHCEvaluation.session.gaze_views.views.length') >= 3
+        page.locator('#gh-opacity').evaluate("el=>{el.value='35';el.dispatchEvent(new Event('input'))}")
+        expect(page.locator('.gh-scene canvas')).to_have_css('opacity','0.35')
+        page.locator('#gh-visible').uncheck()
+        expect(page.locator('.gh-scene canvas')).to_be_hidden()
+        page.locator('#gh-visible').check()
+
+        with page.expect_download(timeout=20000) as event:
+            page.locator('#gh-png').click()
+        png = Path(event.value.path()).read_bytes()
+        assert png[:8] == b'\x89PNG\r\n\x1a\n'
+        assert struct.unpack('>II',png[16:24]) == (1440,1100)
+        Path('/tmp/opencode/iajedrez-final-gaze.png').write_bytes(png)
+        scrolled_id = page.evaluate("IHCEvaluation.session.gaze_views.views.find(v=>v.scroll.containers.some(c=>c.selector==='#results'&&c.top>=180)).id")
+        page.locator('#gh-view').select_option(scrolled_id)
+        expect(page.locator('#gh-png')).to_be_enabled()
+        with page.expect_download(timeout=20000) as event:
+            page.locator('#gh-png').click()
+        Path('/tmp/opencode/iajedrez-scrolled-gaze.png').write_bytes(Path(event.value.path()).read_bytes())
+        with page.expect_download() as event:
+            page.locator('#gh-csv').click()
+        with Path(event.value.path()).open(encoding='utf-8-sig') as handle:
+            rows = list(csv.DictReader(handle))
+        assert rows and 'raw_x' in rows[0] and 'container_content_y' in rows[0]
+        assert all(row['phase'] == 'evaluation' for row in rows)
+        assert {row['session_id'] for row in rows} == {page.evaluate('IHCEvaluation.session.id')}
+
+        page.locator('#gh-task').select_option('task:reading')
+        expect(page.locator('#gh-quality')).not_to_contain_text('0 muestras válidas')
+        page.locator('#gh-mode').select_option('regions')
+        expect(page.locator('#gh-legend')).to_contain_text('por región')
+        session_id = page.evaluate('IHCEvaluation.session.id')
+        page.locator('#gh-session').select_option('archive-empty')
+        expect(page.locator('#gh-quality')).to_contain_text('0 muestras válidas')
+        expect(page.locator('#gaze-review-stage')).to_be_hidden()
+        page.locator('#gh-session').select_option(session_id)
+        expect(page.locator('#gh-png')).to_be_enabled()
+        # Recorded viewport coordinates scale as a unit, never get reprojected
+        # onto the differently sized, live application underneath.
+        page.set_viewport_size({'width':390,'height':844})
+        expect(page.locator('.gh-scene canvas')).to_have_attribute('width','1440')
+        assert page.evaluate("document.querySelector('.gh-scene').getBoundingClientRect().width<=innerWidth+1")
+        page.evaluate('async()=>{await IHCEvaluation.gazeContext.flush()}')
+        page.goto('http://localhost:8765/?game=entrevista&evaluation=1&pid=REVIEW_ONLY')
+        page.wait_for_function('window.IHCEvaluation && window.GazeHeatmap && document.querySelector("#evaluation-open")')
+        page.evaluate('(id)=>{IHCEvaluation.close({present:false});GazeHeatmap.open(EvaluationStore.loadAll().sessions.find(s=>s.id===id));}',session_id)
+        expect(page.locator('#gh-png')).to_be_enabled(timeout=15000)
+        expect(page.locator('#gh-quality')).not_to_contain_text('0 muestras válidas')
+        assert not errors, errors
+        browser.close()
+        print('OK: mapa solo al finalizar, dwell temporal, vistas/scroll/estado, PNG real, CSV, privacidad, filtros y coexistencia IHC')
+
+
+if __name__ == '__main__':
+    run()

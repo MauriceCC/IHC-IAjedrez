@@ -236,6 +236,8 @@ async function askTaskMock(question,selectedContext=queryContext){
 function hideMenu(){}
 function showMobilePanel(name){const layout=document.querySelector('.layout');if(innerWidth<=660)layout.scrollTo({left:document.querySelector('.'+name).offsetLeft-10,behavior:'instant'});}
 function currentPosition(){return state.practice?.position||state.line?.position||game.positions[state.cursor];}
+// Read-only snapshot metadata for evaluation; never mutates navigation or play.
+window.IAjedrezViewState=()=>({study:studyId,cursor:state.cursor,view:state.view,selected_thread:state.secondary?.id||null,query_context:queryContext&&{...queryContext},board_fen:game?currentPosition()?.fen||null:null,variant:state.line?{base:state.line.base,offset:state.line.offset,moves:state.line.moves}:null,practice:state.practice?{base:state.practice.base,moves:state.practice.moves}:null});
 function renderBoard(){if(!game)return;const pos=currentPosition(),practice=state.practice,line=state.line;
  let last=practice?.moves.at(-1)||(line?line.moves[line.offset-1]:game.moves[state.cursor-1]);
  let html='';for(let rank=8;rank>=1;rank--)for(const file of 'abcdefgh'){

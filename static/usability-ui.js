@@ -35,13 +35,14 @@
   const s=E.session;
   return `${methodsControls()}<label>Perfil físico del dispositivo (ratón/touchpad, DPI y velocidad del sistema)<input id="ev-device" value="${esc(s.device_profile)}" placeholder="Identificador y configuración del ratón utilizado"></label><label><input type="checkbox" id="ev-conditions" ${s.conditions_confirmed?'checked':''}> Confirmo que los ensayos Fitts y la tarea KLM usan este mismo dispositivo y configuración</label><button data-act="device">Guardar condiciones antes de los ensayos</button><dl><dt>Participante</dt><dd>${esc(s.pid)}</dd><dt>Sesión</dt><dd>${esc(s.id)}</dd><dt>Estado</dt><dd>${esc(s.status)}</dd><dt>Inicio</dt><dd>${esc(new Date(s.inicio_t).toLocaleString())}</dd><dt>Fitts</dt><dd>${s.fitts.length} selecciones</dd><dt>Tareas</dt><dd>${s.runs.length} ejecuciones</dd></dl>
   <p>El reloj común es Unix en milisegundos, anclado a un reloj monotónico. El seguimiento de mirada requiere consentimiento y calibración independientes. Las acciones de calibración y de este panel no entran en Fitts/KLM.</p>
-  <button data-act="finish-session" ${s.status!=='activa'?'disabled':''}>Finalizar sesión y detener captura</button>
+  <button data-act="finish-session" ${s.status!=='activa'?'disabled':''}>Finalizar evaluación</button>
   <p>Los datos se respaldan cada 10 s en este navegador. Exporta antes de cerrar. No se envían al servidor.</p>`;
  }
- function attention(){
+  function attention(){
   const eye=E.session.eye||root.__studyExport?.();if(!eye)return '<p>No hay datos de mirada. Activa Eye tracking en Resumen general y completa el consentimiento y la calibración.</p>';
-  const m=eye.metricas||{};
-  return `<h2>Atención visual</h2><p>Se conserva la captura, calibración, exportación y mapa de mirada existentes. Error de calibración: ${fmt(eye.calibracion?.error_calibracion_px)} px. Muestras: ${eye.gaze?.length||0}.</p>${table(['Zona','Tiempo (s)','Visitas','Primera entrada (s)'],Object.entries(m.aoi||{}).map(([name,r])=>[name,fmt(r.tiempo_total_ms/1000),r.visitas,fmt(r.tiempo_primera_entrada_ms===null?null:r.tiempo_primera_entrada_ms/1000)]))}<p>Una estimación por webcam no equivale a fijaciones medidas con un eye tracker especializado. La sesión JSON completa incluye el registro original de mirada.</p>`;
+   const m=eye.metricas||{};
+   const heat=E.session.gaze_views&&root.GazeHeatmapCore?root.GazeHeatmapCore.analyse({...E.session,eye}):null;
+   return `<h2>Atención visual</h2><p>Se conserva la captura, calibración y exportación de mirada. Error de calibración: ${fmt(eye.calibracion?.error_calibracion_px)} px. Muestras: ${eye.gaze?.length||0}.</p><button data-act="heatmap" ${E.session.status==='activa'?'disabled':''}>Ver mapa final de mirada</button><p>El mapa aparece automáticamente al finalizar la evaluación, nunca durante las tareas. Usa vistas registradas, filtros por sesión/tarea, resumen por regiones y exportación PNG/CSV.</p>${table(['Zona','Atención estimada (s)','Visitas','Primera entrada (s)'],Object.entries(m.aoi||{}).map(([name,r])=>[name,fmt((heat?heat.regions[name]||0:r.tiempo_total_ms)/1000),r.visitas,fmt(r.tiempo_primera_entrada_ms===null?null:r.tiempo_primera_entrada_ms/1000)]))}<p>La atención utiliza los intervalos válidos del mapa final; visitas y primera entrada conservan el tracker original. Una estimación por webcam no equivale a fijaciones medidas con un eye tracker especializado. La sesión JSON completa incluye el registro original de mirada.</p>`;
  }
  function fitts(){
   const a=E.analyse().fitts,m=a.models.find(m=>m.reliable)||a.descriptive;
@@ -118,12 +119,13 @@
    if(b.dataset.tab!==undefined){tab=Number(b.dataset.tab);E.save();render();return;}
    if(b.dataset.export){exportRows(b.dataset.export);return;}
    if(!b.dataset.act)return;
-   if(E.session.status!=='activa'&&!['close','refresh'].includes(b.dataset.act))throw Error('La sesión finalizada es de solo lectura. Puedes consultar y exportar resultados.');
+   if(E.session.status!=='activa'&&!['close','refresh','heatmap'].includes(b.dataset.act))throw Error('La sesión finalizada es de solo lectura. Puedes consultar y exportar resultados.');
    switch(b.dataset.act){
     case 'device':E.setDeviceProfile(content.querySelector('#ev-device').value,content.querySelector('#ev-conditions').checked);break;
     case 'refresh':E.save();break;
     case 'close':panel.close();return;
-    case 'finish-session':E.close();break;
+    case 'finish-session':E.close();panel.close();return;
+    case 'heatmap':panel.close();root.GazeHeatmap.open(E.exportData());return;
     case 'goal':E.capture.setGoal(content.querySelector('#ev-goal').value);E.record('goal_defined',{selector:E.capture.goal});break;
     case 'clear-goal':E.capture.setGoal(null);break;
     case 'add-method':content.querySelector('#ev-methods').insertAdjacentHTML('beforeend',methodEditor(content.querySelectorAll('.ev-method').length));return;

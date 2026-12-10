@@ -55,7 +55,9 @@ Los tres métodos simultáneos, conservando descargas originales de mirada:
 http://127.0.0.1:8765/?game=entrevista&evaluation=1&fitts=1&klm=1&eyetrack=1&debug=1&pid=P01
 ```
 
-No añadir `aoi=1` ni `heatmap=1` si no se quieren overlays de depuración.
+No añadir `aoi=1` si no se quieren rectángulos de depuración. El antiguo mapa
+en vivo se sustituyó por el [mapa final de mirada](MAPA_FINAL_MIRADA.md): `heatmap=1`
+ya no activa una superposición durante las tareas.
 Sin `evaluation=1` ni `eyetrack=1` no se cargan los módulos de usabilidad.
 `eyetrack=1` por sí solo sigue iniciando el consentimiento de mirada; no activa
 Fitts ni KLM por defecto. Los parámetros indican métodos habilitados, no resultados.
@@ -254,7 +256,8 @@ fuera de una tarea esos campos son null, no se inventa una asignación.
   un tiempo real ni un éxito para esas tareas.
 * Los errores de cuota/almacenamiento bloqueado se muestran en el panel. No se
   truncan silenciosamente las muestras Fitts/KLM; exporta y gestiona el almacenamiento.
-  El módulo original de mirada conserva su límite y respaldo propios.
+  La mirada conserva su respaldo propio, pero ya no trunca silenciosamente el
+  registro a 40 000 filas. Las vistas estáticas se respaldan aparte en IndexedDB.
 * Se capturan delegadamente los controles dinámicos. Los listeners de captura
   utilizan un único `AbortController`; se abortan al desactivar ambos métodos o
   cerrar. La mirada desconecta sus observers/listeners al detenerse. Los controles
