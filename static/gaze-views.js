@@ -94,5 +94,5 @@
   function stop(){if(stopped)return;stopped=true;clearTimeout(timer);observer.disconnect();controller.abort();}
   return {context,locate,mark,stop,meta,frames,async frame(id){return frames.get(id)||await get(session.id+':'+id);},flush:()=>Promise.all([...pending])};
  }
- root.GazeViews={create,getFrame:(session,id)=>get(session+':'+id),viewport};
+ root.GazeViews={create,getFrame:(session,id)=>get(session+':'+id),putData:(session,key,value)=>put(session+':'+key,value),getData:(session,key)=>get(session+':'+key),viewport};
 })(window);

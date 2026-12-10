@@ -1,0 +1,192 @@
+# Grabación y reproducción de evaluaciones
+
+## Activación
+
+La grabación es **opcional**, independiente del consentimiento de cámara:
+
+```text
+http://127.0.0.1:8765/?game=entrevista&evaluation=1&eyetrack=1&record=1&pid=P01
+```
+
+También puedes elegir **Menú → Evaluación IHC → Resumen general → Solicitar
+grabación de pestaña**. Si todavía no calibraste, queda solicitada para después
+de calibrar. No es necesario activar Fitts ni KLM. Si solo quieres el mapa estático,
+omite `record=1` y no solicites grabación.
+
+1. Acepta el seguimiento ocular y completa la calibración habitual.
+2. Lee el consentimiento propio de grabación y marca la aceptación explícita.
+3. Pulsa **Autorizar y grabar pestaña**. En el selector del navegador selecciona
+   **esta pestaña de IAjedrez**, no una pantalla ni una ventana.
+4. Realiza la evaluación. El navegador muestra su indicador obligatorio de
+   compartición, pero IAjedrez no dibuja mirada ni mapas sobre las tareas.
+5. Pulsa **Finalizar evaluación**. Se detiene inmediatamente el codificador y la
+   captura; una vez recibidos los últimos fragmentos se abre el reproductor.
+   Sin vídeo, se conserva la apertura automática del mapa estático.
+
+El navegador exige una acción de usuario y su propio selector: no se puede
+autorizar ni seleccionar la pestaña silenciosamente. Se necesita HTTPS o localhost.
+
+### Si no aparece la pestaña de IAjedrez
+
+Usa **Chrome o Edge actualizado** y selecciona la sección **Pestaña de Chrome** /
+**Pestaña de Microsoft Edge**, no «Ventana» ni «Pantalla». Si el selector que
+prioriza la pestaña actual no la ofrece, cancélalo y pulsa **Elegir desde la lista
+de pestañas**: este segundo botón abre el selector estándar sin `preferCurrentTab`.
+Ambos mantienen `selfBrowserSurface:'include'` y requieren una acción de usuario.
+
+Si el navegador o su integración de sistema solo ofrecen ventanas/pantallas,
+la aplicación no puede añadir pestañas a ese selector: abre la evaluación en un
+navegador compatible. No se acepta una pantalla entera como alternativa.
+El error distingue una ventana/pantalla reportada de un tipo de fuente ausente.
+Si falta `displaySurface` pero Capture Handle verifica **esta sesión y origen**,
+se admite la captura: antes se rechazaba ese caso aunque estuviera verificado.
+Sin ninguno de los dos mecanismos se rechaza por no poder confirmar una pestaña.
+
+## Privacidad y fuente compartida
+
+* `getDisplayMedia` se solicita con `audio:false`; MediaRecorder recibe **solo**
+  la pista de vídeo autorizada. No se guarda audio de pestaña ni micrófono.
+* No se conecta la webcam a MediaRecorder. Todos los elementos de previsualización
+  de WebGazer se ocultan con CSS durante la captura, incluso al recalibrar.
+* Se rechazan ventanas/pantallas reportadas por `displaySurface`. Si el tipo no
+  se informa, se exige Capture Handle de esta sesión/origen para admitir la fuente.
+* Cuando el navegador admite Capture Handle, se verifican el origen y el ID de
+  esta sesión/pestaña. Se interrumpe si cambia ese identificador.
+* Sin esa API, solo puede comprobarse que se comparte una pestaña y utilizar la
+  confirmación explícita del participante de que es la actual. El reproductor
+  advierte esa limitación; **no se afirma una verificación automática inexistente**.
+* El vídeo conserva lo que se ve en IAjedrez, incluidas consultas, respuestas,
+  diálogos y textos privados. **No está anonimizado ni cifrado**. A diferencia de
+  los snapshots DOM del mapa estático, no puede enmascararse selectivamente un
+  campo sensible ya grabado. Usa datos ficticios/anonimizados y revisa antes de compartir.
+* Nada se sube al servidor. Los fragmentos WebM/MP4 quedan en memoria y en IndexedDB
+  (`iajedrez-evaluation-views`, store `frames`, claves `<sesión>:recording-N`).
+  Los metadatos quedan en el respaldo local de la sesión.
+* Para retirar datos, utiliza la eliminación de datos del sitio del navegador;
+  esto borra también otros estudios guardados en ese origen. No hay borrado remoto.
+
+## Reproductor y exportación
+
+El vídeo original es la base; cada capa tiene su propio interruptor:
+
+* Punto ocular (predicción suavizada existente), trayectoria reciente de 1 s.
+* Recorrido numerado de **fijaciones estimadas**, activable aparte del calor.
+* Calor dinámico de los últimos 2 s y calor acumulado de la **misma vista**.
+* Cursor, ondas de clic y eventos temporales.
+
+Hay reproducción/pausa, pasos de ±5 s, velocidad de 0,25× a 2×, línea temporal,
+filtro por tarea y opacidad del calor. La lista de eventos permite saltar a sus
+marcas. El filtro utiliza las ejecuciones de tareas registradas por el sistema
+existente: no inventa tareas ni obliga a definirlas para grabar. Si una tarea no
+coincide con vídeo grabado, se informa y no se reproduce contenido ajeno al filtro.
+
+Exportaciones:
+
+| Control | Resultado |
+| --- | --- |
+| Vídeo original | Blob de los fragmentos originales, sin recodificación ni overlays |
+| Vídeo con mirada | Punto y trayectoria ocular sobre el vídeo, con el filtro temporal seleccionado |
+| Vídeo con calor dinámico | Ventana de calor de 2 s, respetando vista, tarea y opacidad |
+| Vídeo con recorrido numerado | Círculos por duración, números de orden y flechas entre agrupaciones compatibles |
+| Mapa estático PNG… | Abre el visor estático existente para elegir vista y exportar PNG |
+| Registros temporales CSV | Gaze original, cursor, interacciones y eventos con tiempo Unix ms y `media_ms` |
+
+El formato se selecciona con `MediaRecorder.isTypeSupported`: WebM/VP8 o WebM,
+y MP4 si es el formato admitido. **No se promete MP4 en todos los navegadores**.
+El archivo mantiene extensión y MIME acordes al formato realmente generado.
+
+El recorrido numerado usa agrupaciones de al menos 150 ms y dispersión de hasta
+100 px CSS (rango X + rango Y), ponderadas por tiempo. No equivale a mediciones de
+un eye tracker profesional. Los IDs siguen el orden global de la sesión; no se
+conectan vistas, tareas o segmentos diferentes ni pérdidas de señal. La agrupación
+en curso se calcula únicamente con los datos ya observados en ese instante.
+El CSV temporal añade filas `estimated_fixation`, conservando las filas de mirada
+original; el visor estático también permite exportarlas por vista/tarea.
+
+Las exportaciones con capas usan Canvas `captureStream` + MediaRecorder y se
+generan **en tiempo real**, a 1×, después de la evaluación. Se pueden cancelar.
+Mantén la pestaña visible: las políticas de ahorro del navegador pueden reducir
+fotogramas o retrasar la exportación en segundo plano. No se modifica el original.
+El CSV exporta toda la sesión, no solo el filtro del reproductor; las filas fuera
+de intervalos grabados tienen `media_ms` vacío, sin asignarles vídeo ficticio.
+
+Puedes reabrir el vídeo de la sesión finalizada desde **Resumen general → Reabrir
+reproducción de sesión**. La API `SessionReplay.open(session)` también recupera
+fragmentos locales de sesiones archivadas. El JSON de sesión **no contiene** el
+vídeo; copiar solo ese JSON a otro navegador no traslada los fragmentos IndexedDB.
+
+## Reloj, geometría y calidad
+
+Se reutiliza `IHCEvaluation.now()` (ancla Unix ms + `performance.now` monotónico),
+el listener ocular existente y `EvaluationCapture`. Se añade un callback de cursor
+al capturador compartido: **no se instala un segundo juego de listeners de ratón**.
+La captura continúa con grabación activa aunque Fitts/KLM estén desactivados, sin
+añadir sus mediciones a las colecciones de esos métodos si no están habilitados.
+Las teclas se registran por categoría, no por texto escrito.
+
+Los eventos `start`, `pause` y `resume` del MediaRecorder delimitan segmentos
+activos. Cada uno relaciona tiempo de vídeo con tiempo de sesión. La recalibración
+pausa el vídeo antes de mostrar los puntos y lo reanuda al terminar; ese hueco no
+se convierte en tiempo operativo del vídeo. El reloj es aproximado: latencia del
+evento del codificador más alrededor de un fotograma, con posible deriva del
+codificador. No es sincronización de hardware ni precisión garantizada de milisegundos.
+Se conserva esa incertidumbre en los metadatos y se advierte en pantalla.
+
+Las coordenadas de WebGazer siguen siendo píxeles CSS de viewport. La proyección
+es `x_video = x_css × ancho_video / ancho_viewport` (igual para Y), usando las
+dimensiones reales de vídeo y el viewport asociado a cada registro/vista. No se
+multiplica otra vez por DPR. Vídeo y canvas se escalan como una unidad en el visor.
+Se presupone la captura completa de la pestaña, sin recorte/Region Capture externo.
+
+La mirada solo se sostiene hasta 100 ms tras una muestra válida; no se interpola
+entre predicciones. La trayectoria se corta ante pérdidas, huecos de más de 250 ms,
+cambios de vista o segmento. El calor usa los intervalos dwell válidos del analizador
+estático y los intersecta con los segmentos grabados. No mezcla píxeles de contenidos
+distintos; si el contexto de vista no es reciente, no se pinta calor especulativo.
+La paleta azul→rojo tiene escala relativa al mapa de ese instante, no una escala
+absoluta comparable entre todos los fotogramas. WebGazer sigue siendo una estimación
+por webcam, no un instrumento clínico ni detector de fijaciones.
+
+El navegador puede ignorar `cursor:'never'` y grabarlo dentro del vídeo. Se solicita
+ocultarlo y se advierte cuando no puede confirmarse: la capa de cursor puede
+desactivarse, pero los píxeles ya incorporados al original no se pueden eliminar.
+
+## Fallos, rendimiento y comprobación
+
+Rechazar permisos o elegir una ventana/pantalla no cancela la evaluación: se puede
+reintentar o continuar sin grabación. Detener la compartición o un error del
+codificador conserva el vídeo parcial, marca la interrupción y limpia la pista.
+Al finalizar se reproduce lo recuperado con advertencia. Si falta un fragmento
+archivado, se informa en vez de reconstruir silenciosamente un vídeo corrupto.
+
+Un cierre forzado del navegador/proceso no garantiza el último fragmento, ni que
+el contenedor incompleto sea decodificable. `pagehide` solicita detener/respaldar,
+pero no puede garantizar la terminación de operaciones asíncronas al cerrar.
+Descarga el original y los registros antes de abandonar una sesión importante.
+
+La captura solicita 15 fps (máximo 30) y aproximadamente 2 Mbps. Los movimientos
+se limitan a unos 30 registros/s, los fragmentos se emiten cada segundo y no se
+calculan mapas durante la interacción. El coste del codificador depende del equipo;
+no se ha validado una cota de sobrecarga en hardware de participantes. La copia de
+fragmentos en memoria y el respaldo consumen espacio: 2 Mbps equivalen a unos
+900 MB/h antes de variaciones del codificador. Si falla IndexedDB se advierte y
+se mantiene la descarga desde memoria mientras la página siga abierta.
+
+Archivos: `static/session-recorder.js`, `static/session-replay-core.js`,
+`static/session-replay-ui.js` y `static/session-replay.css`.
+
+```bash
+node --test tests/test_*.js
+venv/bin/python tests/ui_session_replay.py
+venv/bin/python tests/ui_gaze_heatmap.py
+venv/bin/python tests/ui_eyetrack.py
+venv/bin/python tests/ui_usability.py
+venv/bin/python tests/ui_timeline.py
+```
+
+La prueba de grabación usa **MediaRecorder y Canvas reales en Chrome**, sustituyendo
+únicamente el selector de pantalla por una pista de Canvas. Cubre consentimiento,
+permiso denegado, fuente incorrecta, identidad de pestaña, pausa/reanudación,
+cursor/clics con KLM desactivado, reproductor, tres exportaciones WebM, cancelación,
+CSV, recuperación tras navegación e interrupción. No sustituye la comprobación
+manual del selector real, webcam y compatibilidad en cada navegador del estudio.

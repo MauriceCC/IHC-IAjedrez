@@ -77,6 +77,10 @@ def run():
         second = page.evaluate('window.__gazeLog.filter(s=>s.valid&&s.aoi==="respuesta").at(-1)')
         assert first['view_id'] != second['view_id'], page.evaluate("({scroll:document.querySelector('#results').scrollTop,height:document.querySelector('#results').clientHeight,full:document.querySelector('#results').scrollHeight,views:IHCEvaluation.session.gaze_views.views.map(v=>({id:v.id,scroll:v.scroll}))})")
         assert second['content_y'] > first['content_y']
+        # Multiple gaze stops on the same unchanged view produce numbers and
+        # arrows, without using mouse clicks as fixation samples.
+        look('#board',800)
+        look('#results',800)
         page.locator('#next').click()
         look('#board')
         assert page.evaluate('IHCEvaluation.session.gaze_views.views.some(v=>v.state.cursor===1)')
@@ -108,9 +112,9 @@ def run():
         assert page.evaluate('IHCEvaluation.capture.controller===null')
         assert page.evaluate('IHCEvaluation.session.gaze_views.views.length') >= 3
         page.locator('#gh-opacity').evaluate("el=>{el.value='35';el.dispatchEvent(new Event('input'))}")
-        expect(page.locator('.gh-scene canvas')).to_have_css('opacity','0.35')
+        expect(page.locator('.gh-heatmap')).to_have_css('opacity','0.35')
         page.locator('#gh-visible').uncheck()
-        expect(page.locator('.gh-scene canvas')).to_be_hidden()
+        expect(page.locator('.gh-heatmap')).to_be_hidden()
         page.locator('#gh-visible').check()
 
         with page.expect_download(timeout=20000) as event:
@@ -125,6 +129,25 @@ def run():
         with page.expect_download(timeout=20000) as event:
             page.locator('#gh-png').click()
         Path('/tmp/opencode/iajedrez-scrolled-gaze.png').write_bytes(Path(event.value.path()).read_bytes())
+        page.locator('#gh-layers').select_option('scan')
+        expect(page.locator('.gh-heatmap')).to_be_hidden()
+        expect(page.locator('.gh-scanpath')).to_be_visible()
+        expect(page.locator('#gh-scan-info')).not_to_contain_text('0 fijaciones')
+        assert page.evaluate("document.querySelector('.gh-scanpath').getContext('2d').getImageData(0,0,1440,1000).data.some((v,i)=>i%4===3&&v>0)")
+        with page.expect_download(timeout=20000) as event:
+            page.locator('#gh-png').click()
+        Path('/tmp/opencode/iajedrez-scanpath.png').write_bytes(Path(event.value.path()).read_bytes())
+        with page.expect_download() as event:
+            page.locator('#gh-fixations-csv').click()
+        with Path(event.value.path()).open(encoding='utf-8-sig') as handle:
+            fixation_rows=list(csv.DictReader(handle))
+        assert fixation_rows and all(float(r['duration_ms'])>=150 for r in fixation_rows)
+        assert all(r['view_id']==scrolled_id and r['kind']=='estimated_fixation' for r in fixation_rows)
+        page.locator('#gh-layers').select_option('both')
+        expect(page.locator('.gh-heatmap')).to_be_visible()
+        with page.expect_download(timeout=20000) as event:
+            page.locator('#gh-png').click()
+        Path('/tmp/opencode/iajedrez-heatmap-scanpath.png').write_bytes(Path(event.value.path()).read_bytes())
         with page.expect_download() as event:
             page.locator('#gh-csv').click()
         with Path(event.value.path()).open(encoding='utf-8-sig') as handle:
@@ -137,6 +160,8 @@ def run():
         expect(page.locator('#gh-quality')).not_to_contain_text('0 muestras válidas')
         page.locator('#gh-mode').select_option('regions')
         expect(page.locator('#gh-legend')).to_contain_text('por región')
+        expect(page.locator('#gh-layers')).to_be_disabled()
+        expect(page.locator('.gh-scanpath')).to_be_hidden()
         session_id = page.evaluate('IHCEvaluation.session.id')
         page.locator('#gh-session').select_option('archive-empty')
         expect(page.locator('#gh-quality')).to_contain_text('0 muestras válidas')
@@ -146,7 +171,7 @@ def run():
         # Recorded viewport coordinates scale as a unit, never get reprojected
         # onto the differently sized, live application underneath.
         page.set_viewport_size({'width':390,'height':844})
-        expect(page.locator('.gh-scene canvas')).to_have_attribute('width','1440')
+        expect(page.locator('.gh-heatmap')).to_have_attribute('width','1440')
         assert page.evaluate("document.querySelector('.gh-scene').getBoundingClientRect().width<=innerWidth+1")
         page.evaluate('async()=>{await IHCEvaluation.gazeContext.flush()}')
         page.goto('http://localhost:8765/?game=entrevista&evaluation=1&pid=REVIEW_ONLY')

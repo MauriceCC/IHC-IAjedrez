@@ -27,13 +27,16 @@
   const previousFilter=document.documentElement.style.filter;document.documentElement.style.filter='';
   let sessions=[];try{sessions=root.EvaluationStore.loadAll().sessions.filter(s=>s.status==='finalizada');}catch{}
   const byId=new Map(sessions.map(s=>[s.id,s]));byId.set(initial.id,initial);sessions=[...byId.values()];
-  let session=initial,task='all',mode='pixels',viewId=null,view=null,analysis=null,html=null,max=0,revision=0;
+  let session=initial,task='all',mode='pixels',viewId=null,view=null,analysis=null,html=null,max=0,revision=0,fixationSession=null,fixations=[],selectedFixations=[];
   const abort=new AbortController(),stage=document.createElement('div'),panel=document.createElement('aside');
   const taskFilter=()=>task==='all'||task==='none'?task:{id:task.slice(5)};
   stage.id='gaze-review-stage';stage.dataset.evaluationUi='';stage.innerHTML='<div class="gh-scene"><iframe sandbox title="Vista registrada de la interfaz real de IAjedrez"></iframe><canvas aria-label="Mapa de calor de mirada ponderado por tiempo"></canvas></div>';
   panel.id='gaze-review-controls';panel.dataset.evaluationUi='';panel.setAttribute('aria-label','Resultados finales de mirada');
   panel.innerHTML=`<details open><summary>Mapa final de mirada</summary><p>Vista registrada de IAjedrez. No es un mapa de clics.</p><label>Sesión<select id="gh-session">${sessions.map(s=>`<option value="${esc(s.id)}">${esc(s.pid)} · ${esc(s.id.slice(0,8))}</option>`).join('')}</select></label><label>Tarea<select id="gh-task"></select></label><label>Representación<select id="gh-mode"><option value="pixels">Mirada en una vista concreta</option><option value="regions">General por regiones</option></select></label><label>Vista / estado<select id="gh-view"></select></label><label><input type="checkbox" id="gh-visible" checked> Mostrar mapa</label><label>Opacidad <output id="gh-opacity-value">65 %</output><input type="range" id="gh-opacity" min="5" max="100" value="65"></label><div class="gh-gradient" aria-label="Escala de intensidad de azul (menor) a rojo (mayor)"></div><p id="gh-legend"></p><p id="gh-quality"></p><p id="gh-warning" role="status"></p><div id="gh-regions"></div><button id="gh-png">Descargar PNG: interfaz + mapa</button><button id="gh-csv">Descargar mirada original CSV</button><button id="gh-close">Cerrar visualización</button></details>`;
   document.body.append(stage,panel);const $=id=>panel.querySelector('#'+id),scene=stage.querySelector('.gh-scene'),iframe=stage.querySelector('iframe'),canvas=stage.querySelector('canvas');
+  canvas.className='gh-heatmap';const scanCanvas=document.createElement('canvas');scanCanvas.className='gh-scanpath';scanCanvas.setAttribute('aria-label','Recorrido numerado de fijaciones estimadas');scene.append(scanCanvas);
+  $('gh-visible').closest('label').insertAdjacentHTML('beforebegin','<label>Capas<select id="gh-layers"><option value="heat">Solo mapa de calor</option><option value="scan">Solo recorrido numerado</option><option value="both">Calor + recorrido numerado</option></select></label><p id="gh-scan-info"></p>');
+  $('gh-csv').insertAdjacentHTML('afterend','<button id="gh-fixations-csv">Descargar fijaciones estimadas CSV</button>');
   function best(){const totals=new Map();for(const p of C.analyse(session,{task:taskFilter()}).points)totals.set(p.view_id,(totals.get(p.view_id)||0)+p.weight_ms);return [...totals].sort((a,b)=>b[1]-a[1])[0]?.[0]||session.gaze_views?.views?.[0]?.id||null;}
   function choices(){
    $('gh-session').value=session.id;
@@ -42,10 +45,14 @@
    if(!viewId)viewId=best();$('gh-view').value=viewId||'all';
   }
   function fit(){if(!view)return;const scale=Math.min(innerWidth/view.viewport.width,innerHeight/view.viewport.height);Object.assign(scene.style,{width:view.viewport.width+'px',height:view.viewport.height+'px',transform:`scale(${scale})`,left:(innerWidth-view.viewport.width*scale)/2+'px',top:(innerHeight-view.viewport.height*scale)/2+'px'});}
-  function opacity(){canvas.style.opacity=Number($('gh-opacity').value)/100;$('gh-opacity-value').textContent=$('gh-opacity').value+' %';canvas.hidden=!$('gh-visible').checked;}
+  function opacity(){const layers=mode==='regions'?'heat':$('gh-layers').value;canvas.style.opacity=Number($('gh-opacity').value)/100;$('gh-opacity-value').textContent=$('gh-opacity').value+' %';canvas.hidden=!$('gh-visible').checked||layers==='scan';scanCanvas.hidden=!$('gh-visible').checked||layers==='heat';}
   async function render(){
    const current=++revision;scene.hidden=true;$('gh-warning').textContent='Preparando mapa…';$('gh-png').disabled=true;
    analysis=C.analyse(session,{task:taskFilter(),view:mode==='regions'?(viewId||'all'):viewId});
+   if(fixationSession!==session){fixations=root.GazeScanpath.estimate(C.analyse(session).points);fixationSession=session;}
+   selectedFixations=mode==='regions'?[]:root.GazeScanpath.select(fixations,{view:viewId,task:taskFilter()});
+   $('gh-layers').disabled=mode==='regions';
+   $('gh-scan-info').textContent=mode==='regions'?'El recorrido numerado requiere una vista concreta, no el resumen entre vistas.':`${selectedFixations.length} fijaciones estimadas · números = orden global de la sesión; tamaño = duración. Agrupación por dispersión ≤100 px y duración ≥150 ms. No son fijaciones medidas con precisión profesional.`;
    const views=session.gaze_views?.views||[];view=views.find(v=>v.id===viewId)||views.find(v=>v.id===best())||null;
    const error=analysis.calibration_error_px;
    $('gh-quality').textContent=`Calibración: ${error===null?'sin error válido registrado':error.toFixed(1)+' px'} · ${analysis.valid_samples} muestras válidas · ${analysis.excluded_samples} excluidas · Sesión: ${((analysis.session_duration_ms||0)/1000).toFixed(1)} s · Atención estimada: ${(analysis.attention_ms/1000).toFixed(2)} s.`;
@@ -56,7 +63,7 @@
    if(current!==revision)return;
    html=nextHTML;
    if(!html){stage.hidden=true;$('gh-warning').textContent=warnings.concat('No se encontró la instantánea local de esta vista. El CSV sigue disponible.').join(' ');return;}
-   stage.hidden=false;iframe.onload=()=>{if(current===revision)scene.hidden=false;};iframe.srcdoc=documentHTML(session,view,html);Object.assign(iframe.style,{width:view.viewport.width+'px',height:view.viewport.height+'px'});max=paint(canvas,session,view,mode,analysis);fit();opacity();
+   stage.hidden=false;iframe.onload=()=>{if(current===revision)scene.hidden=false;};iframe.srcdoc=documentHTML(session,view,html);Object.assign(iframe.style,{width:view.viewport.width+'px',height:view.viewport.height+'px'});max=paint(canvas,session,view,mode,analysis);scanCanvas.width=canvas.width;scanCanvas.height=canvas.height;root.GazeScanpath.draw(scanCanvas.getContext('2d'),selectedFixations);fit();opacity();
    $('gh-legend').textContent=`Azul → rojo: 0 → ${(max/1000).toFixed(2)} s ${mode==='regions'?'por región. Las regiones pueden sumar vistas distintas; no se mezclan posiciones.':'de densidad temporal máxima (kernel 40 px). Escala relativa a este filtro.'}`;
    $('gh-warning').textContent=warnings.join(' ')||'Solo coordenadas válidas de mirada; calibración, validación, paneles del evaluador y transiciones excluidos.';$('gh-png').disabled=false;
   }
@@ -65,20 +72,25 @@
   $('gh-mode').onchange=()=>{mode=$('gh-mode').value;viewId=mode==='regions'?'all':best();choices();render();};
   $('gh-view').onchange=()=>{viewId=$('gh-view').value;if(viewId==='all'){mode='regions';$('gh-mode').value=mode;}render();};
   $('gh-opacity').oninput=opacity;$('gh-visible').onchange=opacity;
+  $('gh-layers').onchange=opacity;
+  $('gh-fixations-csv').onclick=()=>download(new Blob([root.EvaluationCore.csv(selectedFixations.map(f=>({...f,session_id:session.id,kind:'estimated_fixation',min_duration_ms:150,dispersion_px:100})))],{type:'text/csv;charset=utf-8'}),`fijaciones_estimadas_${session.id}_${viewId}.csv`);
   $('gh-csv').onclick=()=>download(new Blob([root.EvaluationCore.csv(C.csv(session))],{type:'text/csv;charset=utf-8'}),`mirada_original_${session.id}.csv`);
   $('gh-png').onclick=async()=>{
    try{
     $('gh-png').disabled=true;
-    const exp={session,view,analysis,task,mode,max,html,visible:$('gh-visible').checked,opacity:Number($('gh-opacity').value)/100};
+    const exp={session,view,analysis,task,mode,max,html,visible:!canvas.hidden,scanVisible:!scanCanvas.hidden,opacity:Number($('gh-opacity').value)/100};
     const layer=document.createElement('canvas');layer.width=canvas.width;layer.height=canvas.height;layer.getContext('2d').drawImage(canvas,0,0);
+    const scanLayer=document.createElement('canvas');scanLayer.width=scanCanvas.width;scanLayer.height=scanCanvas.height;scanLayer.getContext('2d').drawImage(scanCanvas,0,0);
     const w=exp.view.viewport.width,h=exp.view.viewport.height,classes=esc(exp.view.state.classes||'');
     const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="100%" height="100%"><html xmlns="http://www.w3.org/1999/xhtml" class="${classes}" style="${esc(exp.view.state.root_style||'')}"><head><style>${xml(exp.session.gaze_views.css)}</style></head>${exp.html}</html></foreignObject></svg>`;
     const image=new Image();await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('El navegador no pudo rasterizar esta vista.'));image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);});
     const output=document.createElement('canvas'),ctx=output.getContext('2d');ctx.font='13px system-ui';
     const lines=[...wrap(ctx,`Mirada · ${exp.session.pid} · ${exp.session.id} · ${exp.view.id} · tarea: ${exp.task}`,w-24),...wrap(ctx,`Calibración: ${errorText(exp.analysis.calibration_error_px)} · ${exp.analysis.valid_samples} muestras · atención: ${(exp.analysis.attention_ms/1000).toFixed(2)} s${exp.analysis.low_quality?' · CALIDAD INSUFICIENTE':''}`,w-24)];
-    const legend=wrap(ctx,`0 → ${(exp.max/1000).toFixed(2)} s · ${exp.mode==='regions'?'general por regiones':'densidad temporal, vista registrada'} · opacidad ${Math.round(exp.opacity*100)}%${exp.visible?'':' · MAPA OCULTO'}`,w-24),footer=Math.max(100,18*(lines.length+legend.length)+44);
+    if(exp.scanVisible)lines.push(...wrap(ctx,'Recorrido numerado: fijaciones ESTIMADAS · orden global · tamaño por duración · dispersión ≤100 px / mínimo 150 ms',w-24));
+    const legend=wrap(ctx,`0 → ${(exp.max/1000).toFixed(2)} s · ${exp.mode==='regions'?'general por regiones':'densidad temporal, vista registrada'} · opacidad ${Math.round(exp.opacity*100)}%${exp.visible?'':' · CALOR OCULTO'}`,w-24),footer=Math.max(100,18*(lines.length+legend.length)+44);
     output.width=w;output.height=h+footer;ctx.fillStyle='#fff';ctx.fillRect(0,0,w,output.height);ctx.drawImage(image,0,0);
     if(exp.visible){ctx.globalAlpha=exp.opacity;ctx.drawImage(layer,0,0);ctx.globalAlpha=1;}
+    if(exp.scanVisible)ctx.drawImage(scanLayer,0,0);
     ctx.fillStyle='#142339';ctx.font='13px system-ui';let y=h+20;for(const line of lines){ctx.fillText(line,12,y);y+=18;}
     const gradient=ctx.createLinearGradient(12,0,212,0);for(let i=0;i<=4;i++){const c=C.color(i/4);gradient.addColorStop(i/4,`rgb(${c.join(',')})`);}ctx.fillStyle=gradient;ctx.fillRect(12,y,Math.min(200,w-24),14);ctx.fillStyle='#142339';y+=32;for(const line of legend){ctx.fillText(line,12,y);y+=18;}
     const blob=await new Promise(resolve=>output.toBlob(resolve,'image/png'));if(!blob)throw Error('No se pudo exportar el PNG.');download(blob,`mapa_mirada_${exp.session.id}_${exp.view.id}.png`);

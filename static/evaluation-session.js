@@ -21,12 +21,13 @@
  const capture=new root.EvaluationCapture.Capture({pid:session.pid,now,onActivation:activation,onSelection:sample=>{
   if(activeRun&&sample.start_t!==null&&sample.start_t<activeRun.start_t){sample.quality='invalida';sample.reasons.push('movimiento_previo_al_inicio_tarea');}
   if(session.methods.fitts){session.fitts.push(tag(sample));notify();}
- },onAction:action=>{
+  },onPointer:p=>api.recorder?.capturePointer(p),onAction:action=>{
+   api.recorder?.captureAction(action);
   if(!session.methods.klm)return;
   const row=tag(action);session.actions.push(row);if(activeRun&&!(action.op==='P'&&action.t-action.duration_ms<activeRun.start_t))activeRun.actions.push(row);
   if(action.op==='B'&&finishOnClick){finishOnClick=false;finishTask('completada',action.t);}
  },onChange:reason=>{const t=now();if(t-(lastEnvironment.get(reason)||0)<250)return;lastEnvironment.set(reason,t);record('environment_change',{reason});if(activeRun&&['resize','zoom','hidden','blur','scroll'].includes(reason))activeRun.interruptions.push({reason,t});}});
- function refreshCapture(){if(!ended&&(session.methods.fitts||session.methods.klm))capture.start();else capture.stop();}
+  function refreshCapture(){if(!ended&&(session.methods.fitts||session.methods.klm||api.recorder?.isRecording))capture.start();else capture.stop();}
  async function setMethod(method,enabled){
   if(ended)throw Error('La sesión ya finalizó. Recarga para iniciar otra.');
   if(!['eye','fitts','klm'].includes(method))throw Error('Método desconocido');
@@ -85,11 +86,13 @@
   activeRun.end_t=t;activeRun.status=status;record('task_end',{run_id:activeRun.id,status});activeRun=null;finishOnClick=false;armed=null;save();notify();
  }
  function analyse(){const fitts=C.fittsAnalysis(session.fitts);return {fitts,tasks:session.runs.map(run=>C.taskResult(run,session.tasks.find(t=>t.id===run.task_id),fitts.models)).filter(Boolean)};}
- function close({present=true}={}){if(ended)return;if(activeRun)finishTask('incompleta');if(blockStart!==null&&session.methods.klm){const t=now();session.actions.push(tag({op:'R',t,start_t:blockStart,duration_ms:Math.max(0,t-blockStart),source:'review_controls',partial:true}));}blockStart=null;blocks.clear();root.EyeTracking?.stop();capture.stop();responseObserver.disconnect();api.gazeContext?.stop();ended=true;session.fin_t=now();session.status='finalizada';record('session_end');clearInterval(backupTimer);save();notify();if(present&&session.eye?.gaze?.length)queueMicrotask(()=>root.GazeHeatmap?.open(session));}
+  function close({present=true}={}){if(ended)return;const videoStop=api.recorder?.stop();if(activeRun)finishTask('incompleta');if(blockStart!==null&&session.methods.klm){const t=now();session.actions.push(tag({op:'R',t,start_t:blockStart,duration_ms:Math.max(0,t-blockStart),source:'review_controls',partial:true}));}blockStart=null;blocks.clear();root.EyeTracking?.stop();capture.stop();responseObserver.disconnect();api.gazeContext?.stop();ended=true;session.fin_t=now();session.status='finalizada';record('session_end');clearInterval(backupTimer);save();notify();if(present)Promise.resolve(videoStop).then(()=>{if(session.recording?.chunk_count)return root.SessionReplay.open(session);if(session.eye?.gaze?.length)root.GazeHeatmap?.open(session);}).catch(error=>{console.error('No se pudo abrir la reproducción',error);if(session.eye?.gaze?.length)root.GazeHeatmap?.open(session);});}
  function exportData(){save();return {...session,analysis:analyse(),clock:{unit:'unix_ms',source:'Date.now anchor + performance.now monotonic',inicio_t:session.inicio_t},protocol:{onset_idle_ms:180,min_path_px:3,max_release_pause_ms:350,min_mt_ms:60,max_mt_ms:5000,width:'central chord of rectangular target along approach',throughput:'arithmetic mean of ID / observed_MT_seconds; geometric ID; not ISO effective throughput',fit:{min_samples:12,min_distinct_ID_rounded_0_1:4,min_ID_span:1,min_R2:.5,requires_nonnegative_intercept:true,requires_positive_slope:true},klm_variant:'K+B; M/H declared, not inferred; P classic or frozen pre-task Fitts prediction'}};}
  function eyeState(enabled){session.methods.eye=enabled;record('eye_state',{enabled});notify();}
  const api={session,now,record,setMethod,putTask,setDeviceProfile,armTask,startTask,finishTask,blocking,analyse,close,save,exportData,capture,eyeState,get activeRun(){return activeRun;},get armed(){return armed;},get persistenceError(){return persistenceError;},subscribe(fn){observers.add(fn);return ()=>observers.delete(fn);}};
- root.IHCEvaluation=api;
+  root.IHCEvaluation=api;
+  api.refreshCapture=refreshCapture;
+  if(root.SessionRecorder)api.recorder=root.SessionRecorder.create(api);
  if(root.GazeViews)api.gazeContext=root.GazeViews.create(api);
  const results=document.getElementById('results'),responseObserver=new MutationObserver(()=>blocking('review',results?.getAttribute('aria-busy')==='true'));
  if(results){responseObserver.observe(results,{attributes:true,attributeFilter:['aria-busy']});blocking('review',results.getAttribute('aria-busy')==='true');}

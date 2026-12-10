@@ -97,6 +97,18 @@ La descripción suministrada de los artículos orienta la interacción; no equiv
 
 ### Evaluación integrada: Fitts, KLM y KLM-Fitts
 
+**Grabación opcional y reproducción:** añade `&record=1` a la URL de evaluación
+con `eyetrack=1`. Después de calibrar se solicita consentimiento para compartir
+esta pestaña, sin audio ni webcam. Al finalizar aparece el reproductor con capas
+de mirada, calor, cursor, clics y eventos, y exportaciones de vídeo/CSV.
+Consulta [uso, permisos, sincronización y límites](docs/GRABACION_SESIONES.md).
+
+**Recorrido numerado:** en el mapa final puedes elegir calor, recorrido de
+fijaciones estimadas o ambos. Los números indican orden y el tamaño, duración.
+Se exporta en PNG/CSV; el reproductor ofrece además capa y vídeo de recorrido.
+Si no aparece la pestaña al compartir, prueba **Elegir desde la lista de pestañas**
+en Chrome/Edge actualizado; no selecciones una ventana o pantalla completa.
+
 **Mapa final de mirada:** al pulsar **Finalizar evaluación** se detiene la captura
 y se abre el mapa sobre vistas registradas de IAjedrez, con filtros por sesión,
 tarea y estado, resumen por regiones, opacidad y exportaciones PNG/CSV. No se muestra

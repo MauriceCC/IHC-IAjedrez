@@ -35,7 +35,8 @@
   const s=E.session;
   return `${methodsControls()}<label>Perfil físico del dispositivo (ratón/touchpad, DPI y velocidad del sistema)<input id="ev-device" value="${esc(s.device_profile)}" placeholder="Identificador y configuración del ratón utilizado"></label><label><input type="checkbox" id="ev-conditions" ${s.conditions_confirmed?'checked':''}> Confirmo que los ensayos Fitts y la tarea KLM usan este mismo dispositivo y configuración</label><button data-act="device">Guardar condiciones antes de los ensayos</button><dl><dt>Participante</dt><dd>${esc(s.pid)}</dd><dt>Sesión</dt><dd>${esc(s.id)}</dd><dt>Estado</dt><dd>${esc(s.status)}</dd><dt>Inicio</dt><dd>${esc(new Date(s.inicio_t).toLocaleString())}</dd><dt>Fitts</dt><dd>${s.fitts.length} selecciones</dd><dt>Tareas</dt><dd>${s.runs.length} ejecuciones</dd></dl>
   <p>El reloj común es Unix en milisegundos, anclado a un reloj monotónico. El seguimiento de mirada requiere consentimiento y calibración independientes. Las acciones de calibración y de este panel no entran en Fitts/KLM.</p>
-  <button data-act="finish-session" ${s.status!=='activa'?'disabled':''}>Finalizar evaluación</button>
+   <p>Vídeo de pestaña: ${esc(s.recording?.status||'opcional, no iniciado')}. Se solicita tras calibrar y sin audio ni webcam.</p><button data-act="record" ${s.status!=='activa'||s.recording?'disabled':''}>Solicitar grabación de pestaña</button><button data-act="replay" ${!s.recording?.chunk_count||s.status==='activa'?'disabled':''}>Reabrir reproducción de sesión</button>
+   <button data-act="finish-session" ${s.status!=='activa'?'disabled':''}>Finalizar evaluación</button>
   <p>Los datos se respaldan cada 10 s en este navegador. Exporta antes de cerrar. No se envían al servidor.</p>`;
  }
   function attention(){
@@ -119,13 +120,15 @@
    if(b.dataset.tab!==undefined){tab=Number(b.dataset.tab);E.save();render();return;}
    if(b.dataset.export){exportRows(b.dataset.export);return;}
    if(!b.dataset.act)return;
-   if(E.session.status!=='activa'&&!['close','refresh','heatmap'].includes(b.dataset.act))throw Error('La sesión finalizada es de solo lectura. Puedes consultar y exportar resultados.');
+    if(E.session.status!=='activa'&&!['close','refresh','heatmap','replay'].includes(b.dataset.act))throw Error('La sesión finalizada es de solo lectura. Puedes consultar y exportar resultados.');
    switch(b.dataset.act){
     case 'device':E.setDeviceProfile(content.querySelector('#ev-device').value,content.querySelector('#ev-conditions').checked);break;
     case 'refresh':E.save();break;
     case 'close':panel.close();return;
     case 'finish-session':E.close();panel.close();return;
-    case 'heatmap':panel.close();root.GazeHeatmap.open(E.exportData());return;
+     case 'heatmap':panel.close();root.GazeHeatmap.open(E.exportData());return;
+     case 'record':panel.close();E.recorder.request();return;
+     case 'replay':panel.close();await root.SessionReplay.open(E.exportData());return;
     case 'goal':E.capture.setGoal(content.querySelector('#ev-goal').value);E.record('goal_defined',{selector:E.capture.goal});break;
     case 'clear-goal':E.capture.setGoal(null);break;
     case 'add-method':content.querySelector('#ev-methods').insertAdjacentHTML('beforeend',methodEditor(content.querySelectorAll('.ev-method').length));return;

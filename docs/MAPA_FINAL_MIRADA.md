@@ -1,5 +1,40 @@
 # Mapa final de mirada por sesión, tarea y vista
 
+## Recorrido numerado (scanpath)
+
+En el visor final, **Capas** permite elegir **Solo mapa de calor**, **Solo recorrido
+numerado** o **Calor + recorrido numerado**. Los círculos numerados representan
+**fijaciones estimadas**, no clics ni cada muestra de WebGazer. El número es el
+orden global de la sesión; los filtros pueden dejar saltos en esa numeración.
+El tamaño del círculo aumenta con la duración (con un límite visual) y las flechas
+indican la transición entre agrupaciones consecutivas compatibles.
+Cuando varias visitas caen en el mismo punto, se separan **solo las etiquetas**
+numéricas con guías punteadas; los círculos mantienen las coordenadas registradas.
+
+La estimación en `static/gaze-scanpath.js` agrupa intervalos de mirada válidos del
+analizador existente. Mantiene una agrupación mientras la dispersión
+`(máximo X − mínimo X) + (máximo Y − mínimo Y)` no supere **100 píxeles CSS**;
+acepta agrupaciones con al menos **150 ms** observados. El centro se pondera por
+duración, no por cantidad de muestras. Los parámetros son heurísticos y no están
+validados como detección profesional de fijaciones con webcam.
+
+Un cambio de vista, tarea, ejecución o segmento, una muestra excluida o un hueco
+interrumpe la continuidad. No se inventa duración final ni se unen revisitas a una
+vista como si fueran un recorrido continuo. El resumen **General por regiones**
+deshabilita el recorrido: no tiene sentido unir posiciones entre contenidos distintos.
+
+La opacidad afecta al calor; los números mantienen contraste. **Mostrar mapa**
+oculta ambas capas. **Descargar PNG** incluye las capas seleccionadas y una nota
+de estimación; **Descargar fijaciones estimadas CSV** exporta los resultados de
+la vista/tarea seleccionadas con IDs, centro, inicio/fin, duración y umbrales.
+El CSV original de mirada sigue disponible y sin transformar.
+
+También existe una capa independiente de recorrido numerado en el reproductor,
+con exportación de vídeo. En reproducción se calcula solo con datos hasta el
+instante visible: una agrupación aparece al superar 150 ms y puede crecer, sin
+utilizar miradas futuras para situar su centro. El cálculo se actualiza hasta
+10 veces/s y solo durante reproducción/exportación, nunca durante las tareas.
+
 ## Uso
 
 Inicia IAjedrez de la forma habitual y abre, por ejemplo:

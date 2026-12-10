@@ -15,7 +15,7 @@
  }
  function conditions(pid){return JSON.stringify({pid,device_profile:root.IHCEvaluation?.session.device_profile||'',pointer:'mouse',width:innerWidth,height:innerHeight,dpr:devicePixelRatio,scale:root.visualViewport?.scale||1,screenWidth:screen.width,screenHeight:screen.height});}
  class Capture{
-  constructor({pid,now,onSelection,onAction,onChange,onActivation}){Object.assign(this,{pid,now,onSelection,onAction,onChange,onActivation});this.controller=null;this.goal=null;this.reset();}
+   constructor({pid,now,onSelection,onAction,onChange,onActivation,onPointer}){Object.assign(this,{pid,now,onSelection,onAction,onChange,onActivation,onPointer});this.controller=null;this.goal=null;this.reset();}
   reset(){this.last=null;this.segment=null;this.down=null;}
   start(){
    if(this.controller)return;
@@ -34,7 +34,8 @@
   setGoal(selector){if(selector){const el=document.querySelector(selector);if(!el)throw Error('El selector del objetivo no coincide con un elemento.');if(el.closest(excluded))throw Error('El objetivo no puede pertenecer al módulo del evaluador.');}this.goal=selector||null;this.reset();}
   move(e){
    if(this.ignore(e)||e.pointerType!=='mouse')return;
-   const t=this.now(),p=point(e),prev=this.last;
+    const t=this.now(),p=point(e),prev=this.last;
+    this.onPointer?.({...p,t});
    this.last={...p,t};if(!prev)return;
    const step=C.distance(prev,p);
    if(!this.segment||t-prev.t>=180){this.segment={start:{x:prev.x,y:prev.y},start_t:t-prev.t>=180?t:prev.t,path:step,last:p,last_t:t,context:conditions(this.pid),goal:this.goal,goalRect:this.goal&&document.querySelector(this.goal)?rect(document.querySelector(this.goal)):null};}
@@ -63,7 +64,7 @@
    const sample={t,element_id:identity.id,element_name:identity.name,actual_element:actual,start:s?.start||null,end:point(e),rect:box,D:geometry.D,W:geometry.W,ID:geometry.ID,path_px:s?s.path+C.distance(s.last,point(e)):null,mt_ms:mt,start_t:s?.start_t||null,quality:reasons.length?'invalida':this.goal?'operacional':'estimada',reasons,success:clicked,defined_goal:!!this.goal,goal_selector:this.goal,context:conditions(this.pid),viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio,scale:root.visualViewport?.scale||1},screen:{width:screen.width,height:screen.height},scroll:{x:scrollX,y:scrollY}};
    this.onSelection?.(sample);
    if(s&&s.path>=3)this.onAction?.({op:'P',t,element:actual,duration_ms:mt,quality:sample.quality,fitts_t:t});
-   this.onAction?.({op:'B',t,element:actual,success:clicked,duration_ms:this.down?Math.max(0,t-this.down.t):null});
+    this.onAction?.({op:'B',t,...point(e),element:actual,success:clicked,duration_ms:this.down?Math.max(0,t-this.down.t):null});
    this.reset();
   }
   key(e){

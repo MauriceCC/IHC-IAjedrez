@@ -122,6 +122,7 @@
    calibrating=true;trackingActive=false;segment++;closeVisit();smoothed=[];session.intentos++;
    const activeRun=window.IHCEvaluation?.activeRun;if(activeRun)activeRun.interruptions.push({reason:'eye_calibration',t:clock()});
    try{
+    await window.IHCEvaluation?.recorder?.pauseForCalibration();if(stopped)return;
     // The fixed camera preview overlaps the lower-right target. Hide only the
     // preview during both point runs; the camera and predictions remain active.
     setStatus('Calibrando…');webgazer.removeMouseEventListeners();webgazer.showVideoPreview(false);
@@ -135,7 +136,8 @@
      session.viewport={innerWidth,innerHeight,devicePixelRatio};
      webgazer.showVideoPreview(debug&&!window.IHCEvaluation);session.inicio_tarea_t??=clock();prevT=clock();trackingActive=true;window.IHCEvaluation?.eyeState(true);setStatus(`Seguimiento activo · calidad ${session.calidad}`);showDebug();
      if(debug&&!document.querySelector('.et-calibration-report')){const button=document.createElement('button');button.className='et-calibration-report';button.textContent='Ver calibración por punto';button.onclick=showCalibrationReport;document.querySelector('.et-debug').append(button);}
-    if(!persistenceStarted){timers.add(setInterval(persist,10000));persistenceStarted=true;}
+     if(!persistenceStarted){timers.add(setInterval(persist,10000));persistenceStarted=true;}
+     await window.IHCEvaluation?.recorder?.calibrated();
    }finally{calibrating=false;}
   }
   function calibrationDetails(){
