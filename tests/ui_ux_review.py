@@ -23,13 +23,17 @@ def run():
             response=client.request(req.method,url.path+('?' + url.query if url.query else ''),content=req.post_data,headers=headers)
             route.fulfill(status=response.status_code,body=response.content,content_type=response.headers.get('content-type','text/plain'))
         page.route('**/*',route)
+        page.add_init_script("localStorage.setItem('iajedrez:reviewed:entrevista','[11,31]')")
         page.goto('http://localhost:8765/?game=entrevista')
         page.wait_for_function('window.IAjedrezViewState && game')
         page.locator('#tree [data-ply="31"]').click()
+        assert page.evaluate('reviewed.size')==0
         page.locator('#question').fill('¿Por qué 5. Ag5 fue un error?')
         page.locator('#question').press('Enter')
         expect(page.locator('#current-move')).to_have_text('Antes de 5. Ag5')
         expect(page.locator('#composer-context')).to_contain_text('5. Ag5')
+        assert page.evaluate('[...reviewed]')==[9]
+        expect(page.locator('.progress-total')).to_have_attribute('title',__import__('re').compile('Navegar por el tablero no cuenta'))
         expect(page.locator('#tree [data-ply="9"]')).to_have_attribute('aria-current','step')
         assert page.evaluate('currentPosition().fen===game.positions[8].fen')
         expect(page.locator('#t-1 .explanation-title')).to_have_text(['Qué cambia en la posición','Mejor alternativa y por qué','Evaluación como referencia','Compruébalo en el tablero'])
@@ -37,6 +41,9 @@ def run():
         expect(page.locator('#board [data-arrow="played-arrow"]')).to_have_count(1)
         expect(page.locator('#board [data-arrow="reply-arrow"]')).to_have_count(1)
         page.locator('#last').click()
+        page.evaluate('render();render();render()')
+        assert page.evaluate('[...reviewed]')==[9]
+        assert page.evaluate("localStorage.getItem('iajedrez:reviewed:entrevista')")=='[11,31]'
         page.locator('#tree [data-thread="1"]').click()
         expect(page.locator('#current-move')).to_have_text('Antes de 5. Ag5')
         page.locator('#last').click()

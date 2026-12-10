@@ -19,13 +19,18 @@ function readStore(name,fallback){try{const v=localStorage.getItem(storeKey(name
 function writeStore(name,value){try{localStorage.setItem(storeKey(name),JSON.stringify(value));}catch{}}
 const reviewed=new Set();// se carga en initDisplaySettings, cuando studyId ya existe
 let lastReviewed=null,progressTotals=null;
+const reviewedKey=()=>`reviewed-v2:${ExplanationCore.signature(game.pgn)}`;
+function saveReviewed(){writeStore(reviewedKey(),[...reviewed]);}
+function answerReviewsMove(answer){return answer?.supported!==false&&Number.isInteger(answer?.target_ply)&&answer.target_ply>0&&ExplanationCore.sections(answer).some(s=>['evaluation','alternative','consequences','continuation','comparison'].includes(s.kind));}
+function markAnswerReviewed(answer){if(answerReviewsMove(answer))markReviewed(answer.target_ply);}
+function restoreReviewed(){const saved=readStore(reviewedKey(),null);reviewed.clear();if(Array.isArray(saved))saved.filter(Number.isInteger).forEach(p=>reviewed.add(p));else{for(const t of [...threads,...stepChats])markAnswerReviewed(t.answer);saveReviewed();}lastReviewed=null;}
 function errorRows(){return report?report.ranking.filter(r=>r.priority>=50):[];}
 function markReviewed(ply){
  const row=report?.rows.find(r=>r.ply===ply);
  if(!severityOf(row)||reviewed.has(ply))return;
- reviewed.add(ply);lastReviewed=ply;writeStore('reviewed',[...reviewed]);
+ reviewed.add(ply);lastReviewed=ply;saveReviewed();
 }
-function toggleReviewed(ply){if(reviewed.has(ply)){reviewed.delete(ply);writeStore('reviewed',[...reviewed]);}else markReviewed(ply);}
+function toggleReviewed(ply){if(reviewed.has(ply)){reviewed.delete(ply);saveReviewed();}else ask(`¿Por qué ${label(ply)} merece revisión?`);}
 /* Siguiente error pendiente: primero los graves, luego los errores y al final las imprecisiones;
    dentro de cada tipo, en el orden de la partida. */
 function nextPending(category){
@@ -45,6 +50,7 @@ function renderProgress(){
  const pulsing=pulse&&severityOf(report.rows.find(r=>r.ply===pulse));
  box.hidden=!counts.length;
  box.innerHTML=`<div class="progress-chips">${counts.map(c=>`<button type="button" class="progress-chip sev-${c.id} ${c.done===c.total?'complete':''} ${pulsing===c.id?'pulse':''}" data-next-cat="${c.id}" title="${c.done===c.total?'Ir a un error revisado':'Ir al siguiente error pendiente'}" aria-label="${c.name}: ${c.done} de ${c.total} revisados. Seleccionar jugada"><span class="sev-symbol" aria-hidden="true">${c.symbol}</span>${c.short} <b>${c.done}/${c.total}</b>${c.done===c.total?' <span aria-hidden="true">✓</span>':''}</button>`).join('')}</div><div class="progress-total" aria-label="Revisados ${done} de ${total} errores">Revisados <b>${done}/${total}</b><span class="mini-bar" aria-hidden="true"><span style="width:${total?done/total*100:100}%"></span></span></div>`;
+ const totalLabel=box.querySelector('.progress-total');totalLabel.title='Una jugada cuenta como revisada solo cuando consultas sobre ella o abres su explicación. Navegar por el tablero no cuenta.';totalLabel.tabIndex=0;totalLabel.setAttribute('aria-label',`Revisados ${done} de ${total}. ${totalLabel.title}`);
  progressTotals={done,total};
 }
 
@@ -111,7 +117,7 @@ function applyVision(kind){
  root.style.filter=kind==='grayscale'?'grayscale(1)':VISION_FILTERS[kind]?`url(#vision-${kind})`:'';
 }
 function initDisplaySettings(){
- readStore('reviewed',[]).forEach(ply=>reviewed.add(ply));
+ // Progress is restored after loading the actual PGN and conversation.
  const svg=`<svg width="0" height="0" style="position:absolute" aria-hidden="true">${Object.entries(VISION_FILTERS).map(([k,m])=>`<filter id="vision-${k}"><feColorMatrix type="matrix" values="${m}"/></filter>`).join('')}</svg>`;
  document.body.insertAdjacentHTML('beforeend',svg);
  const hc=$('high-contrast'),vision=$('vision-sim');
@@ -150,7 +156,7 @@ function initShortcuts(){
   else if(e.key==='ArrowRight')click('next');
   else if(e.key==='Home')click('first');
   else if(e.key==='End')click('last');
-  else if(e.key==='n'||e.key==='N'){const row=nextPending();if(row){e.preventDefault();markReviewed(row.ply);selectQueryContext(row.ply);showErrorInConcatenar(row.ply);}}
+  else if(e.key==='n'||e.key==='N'){const row=nextPending();if(row){e.preventDefault();selectQueryContext(row.ply);showErrorInConcatenar(row.ply);}}
   else if(e.key==='/'){e.preventDefault();$('question').focus();}
   else if(e.key==='?'){e.preventDefault();open();}
  });

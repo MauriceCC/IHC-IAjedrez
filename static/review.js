@@ -241,7 +241,7 @@ async function askTaskMock(question,selectedContext=queryContext){
  },'Preparando respuesta…');
   if(!added)return;
   recordUsefulTurn(added.answer);
-  nextGhostSuggestion=added.answer.suggestion;
+  nextGhostSuggestion=added.answer.suggestion;markAnswerReviewed(added.answer);
  $('question').value='';resetGhostIdle();render();revealSelection();showMobilePanel('right-panel');
  const entry=document.getElementById('t-'+added.id);entry?.scrollIntoView({block:'nearest'});
  if(debugMode)recordGhostEvent('mock_reply',{texto:added.answer.source,intenciones:ChatIntents.detect(question)});
@@ -330,10 +330,11 @@ async function askStep(question,step,ply=0,threadId=null){question=question.trim
      const parent=threads.find(t=>t.id===threadId),section=threadSections(parent)[step],ui=sectionUI(parent,step);
      added={id:nextStepChat++,threadId,ply,step,sectionId:section.id,sectionTitle:section.title,question,answer,parent_question:parent.question};stepChats.push(added);ui.draft='';ui.branches[added.id]=true;recordUsefulTurn(answer);if(new URLSearchParams(location.search).get('eyetrack')==='1')recordGhostEvent('assistant_response_shown',{thread_id:added.id,seguimiento:true});renderTree();
  },'Respondiendo dentro del paso…');}
- finally{pendingChat=null;}
+  finally{pendingChat=null;}
+  if(added)markAnswerReviewed(added.answer);
   if(added&&(refPly||ply)){consultMove(refPly||ply);render();revealSelection();}else renderResult();const form=$('results').querySelector(`[data-ask-step="${step}"][data-thread="${threadId}"]`),input=form?.querySelector('input');if(input){if(!added)input.value=question;input.focus({preventScroll:true});}
 }
-function openThread(t){if(!t)return;remember();queryContext=clone(t.context.queryContext||null);contextAnchor=queryContext?.start??null;state={cursor:t.answer.target_ply||state.cursor,view:'chain',filter:state.filter,step:t.context.step||0,secondary:t,line:null,practice:null};if(t.answer.target_ply)consultMove(t.answer.target_ply);returnLine=returnLearn=null;selected='';resetGhostIdle();render();revealSelection();showMobilePanel('right-panel');document.getElementById('t-'+t.id)?.scrollIntoView({block:'nearest'});}
+function openThread(t){if(!t)return;markAnswerReviewed(t.answer);remember();queryContext=clone(t.context.queryContext||null);contextAnchor=queryContext?.start??null;state={cursor:t.answer.target_ply||state.cursor,view:'chain',filter:state.filter,step:t.context.step||0,secondary:t,line:null,practice:null};if(t.answer.target_ply)consultMove(t.answer.target_ply);returnLine=returnLearn=null;selected='';resetGhostIdle();render();revealSelection();showMobilePanel('right-panel');document.getElementById('t-'+t.id)?.scrollIntoView({block:'nearest'});}
 function sectionLines(thread,index){
  const sections=threadSections(thread);
  return (thread.answer.lines||[]).map((line,j)=>{
@@ -363,7 +364,7 @@ function renderResult(){$('result-title').textContent=state.practice?'Práctica'
   let html=state.practice?learning():threads.length?secondary():'';
   if(state.line?.illustrated)html='<p class="table-foot">Azul: movimiento mostrado. Naranja discontinua: siguiente movimiento de la variante calculada. Usa las flechas para recorrerla.</p>'+html;
    $('results').innerHTML=html;renderProgress();renderQueryContext();renderSuggestion();document.querySelector('.send').classList.toggle('ready',!!$('question').value.trim());saveConversation();}
-function render(){if(!game)return;if(report&&(threads.length||state.secondary||state.practice))markReviewed(focusPly());renderBoard();renderMode();renderTree();renderResult();controls();}
+function render(){if(!game)return;renderBoard();renderMode();renderTree();renderResult();controls();}
 function renderSuggestion(){refreshGhost();}
 function jump(ply,view=state.view,track=true,filter=state.filter){if(track)remember();state={cursor:ply,view,filter,step:0,secondary:null,line:null,practice:null};returnLine=returnLearn=null;selected='';render();revealSelection();$('results').scrollTop=0;}
 /* Chat general: consulta sobre cualquier jugada; cada envío añade una respuesta nueva a la conversación principal. */
@@ -373,7 +374,7 @@ async function ask(question){question=question.trim();if(!question||busy)return;
     state={cursor:refPly||learnTarget||(selectedContext?answer.target_ply:currentState.cursor),view:'chain',filter:state.filter,step:currentState.step||0,secondary:added,line:null,practice:null};returnLine=returnLearn=null;selected='';
     const target=refPly||learnTarget||answer.target_ply;if(target){consultMove(target);added.context.queryContext=clone(queryContext);}
  },'Stockfish contrasta tu consulta. La primera revisión de la partida puede tardar unos minutos…');
-   if(!added)return;$('question').value='';resetGhostIdle();render();revealSelection();showMobilePanel('right-panel');const entry=document.getElementById('t-'+added.id);entry?.scrollIntoView({block:'nearest'});}
+   if(!added)return;markAnswerReviewed(added.answer);$('question').value='';resetGhostIdle();render();revealSelection();showMobilePanel('right-panel');const entry=document.getElementById('t-'+added.id);entry?.scrollIntoView({block:'nearest'});}
 async function beginLearn(){await ensureReport();if(state.practice)return;remember();const row=(state.view==='chain'&&chainRow())||currentRow()||report.ranking[0];returnLearn={state:clone(state),lineReturn:returnLine&&clone(returnLine)};returnLine=null;state={cursor:row.ply,view:'chain',filter:state.filter,step:state.step,secondary:null,line:null,practice:{base:row.ply-1,moves:[],sans:[],position:game.positions[row.ply-1],result:null,hint:false,promotion:null}};selected='';render();$('results').scrollTop=0;}
 async function practiceMove(uci){const p=state.practice;const result=await api('review/compare',{moves:game.moves.slice(0,p.base),candidate:uci});p.moves=[uci];p.sans=[result.san];p.result=result;p.position=result.position;p.promotion=null;selected='';render();}
 function square(sq){if(busy||!state.practice)return;const p=state.practice;if(p.moves.length){boardWarning('Pulsa «Probar otra jugada» para comparar otra candidata.');return;}const pos=p.position;if(selected===sq){selected='';renderBoard();renderResult();return;}
@@ -387,7 +388,7 @@ function resetConversation(){
  if(!threads.length&&!stepChats.length&&!queryContext&&!$('question').value.trim()&&!reviewed.size)return;
  if(!confirm('¿Reiniciar la conversación? Se borrarán todas las consultas y respuestas, y el contador de revisados volverá a cero.'))return;
  threads=[];stepChats=[];nextThread=1;nextStepChat=1;chainSeen={};pendingChat=null;clarificationLogged.clear();
- queryContext=null;contextAnchor=null;nextGhostSuggestion=null;turnsSinceUseful=0;backStack.length=0;reviewed.clear();lastReviewed=null;writeStore('reviewed',[]);
+ queryContext=null;contextAnchor=null;nextGhostSuggestion=null;turnsSinceUseful=0;backStack.length=0;reviewed.clear();lastReviewed=null;saveReviewed();
  state={cursor:state.practice||state.line?focusPly():state.cursor,view:'chain',filter:state.filter,step:0,secondary:null,line:null,practice:null};
  returnLine=returnLearn=null;selected='';$('question').value='';resetGhostIdle();recordGhostEvent('conversation_reset',{});
  render();$('results').scrollTop=0;$('question').focus();
@@ -422,7 +423,7 @@ function bind(){
   });
   if('ResizeObserver'in window)new ResizeObserver(syncGhostLayer).observe($('question'));
   bindStepGhost();
-  $('results').addEventListener('click',e=>{if(busy)return;const section=e.target.closest('[data-consult-ply]');if(!section||e.target.closest('a,input,textarea,summary,button:not(.section-position)'))return;const ply=Number(section.dataset.consultPly);if(ply){consultMove(ply);renderBoard();renderTree();renderQueryContext();revealSelection();saveConversation();}});
+  $('results').addEventListener('click',e=>{if(busy)return;const section=e.target.closest('[data-consult-ply]');if(!section||e.target.closest('a,input,textarea,summary,button:not(.section-position)'))return;const ply=Number(section.dataset.consultPly);if(ply){consultMove(ply);markReviewed(ply);renderBoard();renderTree();renderProgress();renderQueryContext();revealSelection();saveConversation();}});
   $('results').addEventListener('click',event=>{
    const button=event.target.closest('[data-deepen]');if(!button)return;
    event.stopImmediatePropagation();if(busy)return;
@@ -471,5 +472,5 @@ function bind(){
    $('results').addEventListener('submit',e=>{const f=e.target.closest('[data-ask-step]');if(!f)return;e.preventDefault();const input=f.querySelector('input'),question=input.value.trim();if(!question)return;askStep(question,Number(f.dataset.askStep),Number(f.dataset.stepPly),Number(f.dataset.thread));});
  $('ask-form').onsubmit=e=>{e.preventDefault();ask($('question').value);};
 }
-async function start(){controls();initDisplaySettings();initShortcuts();try{game=await api('review/game');report=game.report||null;restoreConversation();InterviewUI.headers();bind();resetGhostIdle();render();}catch(e){$('results').innerHTML=`<div class="lesson-prompt">${esc(e.message)} Inicia el servidor local y recarga la página.</div>`;notice('No se pudo cargar la partida.',true);}}
+async function start(){controls();initDisplaySettings();initShortcuts();try{game=await api('review/game');report=game.report||null;restoreConversation();restoreReviewed();InterviewUI.headers();bind();resetGhostIdle();render();}catch(e){$('results').innerHTML=`<div class="lesson-prompt">${esc(e.message)} Inicia el servidor local y recarga la página.</div>`;notice('No se pudo cargar la partida.',true);}}
 start();
