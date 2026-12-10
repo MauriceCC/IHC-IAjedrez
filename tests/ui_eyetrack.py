@@ -1,0 +1,132 @@
+"""Browser regression tests with a simulated WebGazer (no camera/server needed).
+
+Run: venv/bin/python tests/ui_eyetrack.py
+Uses installed Google Chrome, or Playwright Chromium when Chrome is unavailable.
+"""
+from pathlib import Path
+import shutil
+
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = Path(__file__).resolve().parents[1]
+HTML = """<!doctype html><html><head><meta charset="utf-8"></head><body>
+<div id="results" data-aoi="respuesta"></div><div id="tree" data-aoi="lista"></div>
+<script src="/static/eyetrack-core.js"></script><script src="/static/eyetrack.js"></script>
+</body></html>"""
+MOCK = """
+window.training=[];window.cameraStops=0;window.cameraRequests=0;
+const originalMedia=async()=>{
+ window.cameraRequests++;
+ if(window.denyCamera)throw new DOMException('Permission denied','NotAllowedError');
+ const stream=new MediaStream();
+ stream.getTracks=()=>[{stop:()=>window.cameraStops++}];
+ return stream;
+};
+Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:originalMedia},configurable:true});
+window.originalMedia=originalMedia;
+window.webgazer={
+ params:{videoElementId:'webgazerVideoFeed'},
+ setGazeListener(fn){this.listener=fn;},
+ async begin(){
+  await Promise.resolve();
+  const stream=await navigator.mediaDevices.getUserMedia({video:true});
+  const container=document.createElement('div');container.id='webgazerVideoContainer';
+  Object.assign(container.style,{position:'fixed',right:'18px',bottom:'18px',width:'320px',height:'240px',zIndex:'100002',background:'black'});
+  const video=document.createElement('video');video.id=this.params.videoElementId;
+  video.srcObject=stream;container.append(video);document.body.append(container);
+  this.timer=setInterval(()=>{
+   const dot=document.querySelector('.et-dot');
+   const r=dot?.getBoundingClientRect();
+   this.listener(r?{x:r.left+r.width/2,y:r.top+r.height/2}:{x:100,y:100});
+  },50);
+ },
+ removeMouseEventListeners(){},
+ recordScreenPosition(x,y,type){window.training.push({x,y,type});},
+ // Match WebGazer's Firefox behavior: transparent but still occupying its box.
+ showVideoPreview(show){document.getElementById('webgazerVideoContainer').style.opacity=show?'1':'0';},
+ end(){clearInterval(this.timer);document.getElementById('webgazerVideoContainer')?.remove();}
+};
+"""
+
+
+def run():
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=shutil.which("google-chrome"))
+        page = browser.new_page()
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+
+        def route(request):
+            path = request.request.url.split("?", 1)[0].replace("http://localhost:8765", "")
+            if path == "/static/vendor/webgazer-3.5.3.js":
+                request.fulfill(body=MOCK, content_type="application/javascript")
+            elif path in ("/static/eyetrack.js", "/static/eyetrack-core.js"):
+                request.fulfill(body=(ROOT / path.lstrip("/")).read_text(), content_type="application/javascript")
+            else:
+                request.fulfill(body=HTML, content_type="text/html")
+
+        page.route("**/*", route)
+        url = "http://localhost:8765/?game=entrevista&eyetrack=1&debug=1"
+        page.clock.install()
+        page.goto(url)
+        # Rejecting consent must not even load WebGazer or request a camera.
+        page.locator('[data-choice="no"]').click()
+        assert page.evaluate("typeof window.webgazer") == "undefined"
+        expect(page.locator("#et-state")).to_contain_text("Sin consentimiento")
+        assert page.evaluate("window.__studyExport().eventos[0].acepta") is False
+
+        page.goto(url)
+        page.locator('[data-choice="yes"]').click()
+        expect(page.locator(".et-cal")).to_be_visible()
+        assert page.evaluate("navigator.mediaDevices.getUserMedia===window.originalMedia")
+        assert page.evaluate("window.cameraRequests") == 1
+        # Clicking outside the target must not train the model.
+        page.locator(".et-cal").click(position={"x": 10, "y": 10})
+        assert page.evaluate("window.training.length") == 0
+
+        def calibrate():
+            expect(page.locator("#webgazerVideoContainer")).to_have_css("opacity", "0")
+            expect(page.locator("#webgazerVideoContainer")).to_have_css("pointer-events", "none")
+            # Real pointer clicks catch overlays that would obstruct the target.
+            for _ in range(45):
+                page.locator(".et-dot").click()
+            expect(page.locator(".et-instructions")).to_contain_text("Validación")
+            expect(page.locator("#webgazerVideoContainer")).to_have_css("opacity", "0")
+            page.clock.run_for(10100)
+            expect(page.locator("#et-state")).to_contain_text("Seguimiento activo")
+            expect(page.locator("#webgazerVideoContainer")).to_have_css("opacity", "1")
+
+        calibrate()
+        assert page.evaluate("window.training.length") == 45
+        page.keyboard.press("Control+Shift+K")
+        expect(page.locator(".et-cal")).to_be_visible()
+        # A second shortcut must not create concurrent calibrations.
+        page.keyboard.press("Control+Shift+K")
+        assert page.locator(".et-cal").count() == 1
+        calibrate()
+        assert page.evaluate("window.training.length") == 90
+        assert page.evaluate("window.__studyExport().calibracion.intentos") == 2
+        page.clock.run_for(200)
+        assert page.evaluate("window.__gazeLog.length") > 0
+        page.locator('[data-action="stop"]').click()
+        expect(page.locator("#et-state")).to_contain_text("detenido")
+        assert page.evaluate("window.cameraStops") == 1
+        count = page.evaluate("window.__gazeLog.length")
+        page.clock.run_for(11000)
+        assert page.evaluate("window.__gazeLog.length") == count
+        assert page.locator("#webgazerVideoContainer").count() == 0
+
+        # Failed camera permission: readable error, restored API, no calibration.
+        page.goto(url)
+        page.evaluate("window.denyCamera=true")
+        page.locator('[data-choice="yes"]').click()
+        expect(page.locator(".et-card")).to_contain_text("Permiso de cámara denegado")
+        assert page.evaluate("navigator.mediaDevices.getUserMedia===window.originalMedia")
+        assert page.locator(".et-cal").count() == 0
+        assert not errors, errors
+        browser.close()
+        print("OK: consentimiento, inicio, calibración, recalibración, detención y permiso denegado")
+
+
+if __name__ == "__main__":
+    run()

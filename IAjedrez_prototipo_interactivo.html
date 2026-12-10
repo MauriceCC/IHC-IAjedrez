@@ -462,7 +462,7 @@ html.hc .result-area a,html.hc .ext-link{text-decoration:underline}
 <script src="/static/download-study.js"></script>
 <script>
 if(new URLSearchParams(location.search).get('eyetrack')==='1'){
- const core=document.createElement('script');core.src='/static/eyetrack-core.js';core.onload=()=>{const gaze=document.createElement('script');gaze.src='/static/eyetrack.js';document.body.append(gaze);};document.body.append(core);
+ const core=document.createElement('script');core.src='/static/eyetrack-core.js';core.onload=()=>{const gaze=document.createElement('script');gaze.src='/static/eyetrack.js?v=preview-hit-test-1';document.body.append(gaze);};document.body.append(core);
 }
 </script>
 </body>

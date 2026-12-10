@@ -24,6 +24,14 @@ test('suaviza con una ventana móvil máxima de cinco muestras',()=>{
  assert.equal(state.samples.length,5);assert.deepEqual(state.point,{x:4,y:8});
 });
 
+test('una pausa reinicia la permanencia antes de registrar otra visita',()=>{
+ const tracker=makeVisitTracker(150);
+ tracker.update('tablero',1000);tracker.update('tablero',1150);
+ assert.equal(tracker.flush(1200).duracion_ms,50);
+ assert.deepEqual(tracker.update('tablero',5000),[]);
+ assert.deepEqual(tracker.update('tablero',5150),[{event:'aoi_enter',aoi:'tablero',t:5150}]);
+});
+
 test('marca como no fiable la ventana con menos de 70% de muestras con rostro',()=>{
  const gaze=Array.from({length:10},(_,i)=>({t:1000+i*50,rostro:i<6}));
  assert.equal(qualityWindows(gaze)[0].no_fiable,true);

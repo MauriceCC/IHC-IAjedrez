@@ -89,11 +89,30 @@ La descripción suministrada de los artículos orienta la interacción; no equiv
 
 ## Estudio local de mirada (opcional)
 
-La función solo se activa en el análisis con `?eyetrack=1` (por ejemplo, `http://127.0.0.1:8765/?eyetrack=1&pid=TEST&debug=1&aoi=1`). Solicita consentimiento antes de pedir la cámara; sin ese parámetro no carga WebGazer. Necesita HTTPS o `localhost`/`127.0.0.1`. Mide zonas grandes, no elementos individuales. El video se procesa en el navegador, no se guarda ni se transmite. La descarga JSON/CSV aparece en el panel Eye tracking de `?debug=1`; el overlay AOI requiere además `&aoi=1`. `Ctrl+Shift+K` recalibra y, con `?debug=1&heatmap=1`, la tecla `H` apaga/enciende el mapa.
+La función solo se activa en el análisis con `?eyetrack=1` (por ejemplo, `http://127.0.0.1:8765/?game=entrevista&eyetrack=1&pid=TEST&debug=1&aoi=1`). **Incluye `game=entrevista`** (o `mauricio`/`gemini`): sin `game`, `/` abre la portada, que no carga el seguimiento. Solicita consentimiento antes de pedir la cámara; sin `eyetrack=1` no carga WebGazer. Necesita HTTPS o `localhost`/`127.0.0.1`. Mide zonas grandes, no elementos individuales. El video se procesa en el navegador, no se guarda ni se transmite. La descarga JSON/CSV aparece en el panel Eye tracking de `?debug=1`; el overlay AOI requiere además `&aoi=1`. `Ctrl+Shift+K` recalibra y, con `?debug=1&heatmap=1`, la tecla `H` apaga/enciende el mapa. El botón para detener la cámara también está disponible sin `debug=1`.
+
+### Iniciar el seguimiento en Linux
+
+Desde la carpeta del proyecto (la instalación solo es necesaria la primera vez):
+
+```bash
+python3 -m venv venv
+venv/bin/python -m pip install -r requirements.txt
+venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port 8765
+```
+
+1. Abre `http://127.0.0.1:8765/?game=entrevista&eyetrack=1&pid=TEST&debug=1&aoi=1`. Cambia `TEST` por un identificador anónimo de participante.
+2. Acepta el consentimiento y permite la cámara en el navegador. Usa luz frontal y mantén la cabeza centrada.
+3. Mira cada uno de los nueve puntos y haz cinco clics **sobre el punto**. Los clics fuera no cuentan. La recalibración usa el mismo procedimiento y admite hasta tres intentos por sesión.
+4. Durante la validación, mira los cinco puntos dos segundos cada uno sin hacer clic. Si la calidad es baja, puedes recalibrar o continuar con esa advertencia.
+5. Usa la interfaz y descarga la sesión JSON y las muestras CSV desde **Eye tracking**, antes de cerrar o recargar.
+6. Pulsa **Detener cámara / seguimiento** al terminar; detén el servidor con `Ctrl+C` en la terminal.
+
+Si aparece permiso denegado, habilita la cámara desde el icono junto a la dirección y recarga. Si está ocupada, cierra otras aplicaciones que la usen. No hace falta Stockfish para activar la cámara; sí para evaluar nuevas variantes.
 
 WebGazer.js **3.5.3** está incluido localmente en `static/vendor/` para uso sin internet, con licencia **GNU GPL v3 o posterior** (`static/vendor/WEBGAZER-LICENSE.md`). Sus recursos de MediaPipe Face Mesh también se incluyen localmente (licencia Apache-2.0 en `static/vendor/mediapipe/LICENSE-2.0.txt`). No hay llamadas del eye tracking a servicios externos: sus recursos se sirven desde este servidor local. Los datos se mantienen en memoria y se respaldan periódicamente en el `localStorage` de este navegador; expórtalos con regularidad.
 
-Pruebas de las funciones puras de eye tracking: `node --test tests/test_eyetrack.js`. Prueba manual sugerida: visita `/?eyetrack=1&pid=TEST&debug=1&aoi=1`, acepta, calibra, valida y comprueba los cuatro rectángulos, la descarga JSON y el CSV.
+Pruebas de las funciones puras de eye tracking: `node --test tests/test_eyetrack.js`. Regresión en navegador con WebGazer simulado, sin cámara ni servidor: `venv/bin/python tests/ui_eyetrack.py` (requiere `requirements-dev.txt` y Google Chrome o Chromium de Playwright). Comprueba consentimiento, inicio, entrenamiento, recalibración, detención y permisos denegados. No sustituye la prueba manual con una cámara real: visita `/?game=entrevista&eyetrack=1&pid=TEST&debug=1&aoi=1`, acepta, calibra, valida y comprueba los cuatro rectángulos, la descarga JSON y el CSV.
 
 ```powershell
 .venv/Scripts/python -m pip install -r requirements-dev.txt
