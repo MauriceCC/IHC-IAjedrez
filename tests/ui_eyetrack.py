@@ -37,13 +37,17 @@ window.webgazer={
   this.timer=setInterval(()=>{
    const dot=document.querySelector('.et-dot');
    const r=dot?.getBoundingClientRect();
-   this.listener(r?{x:r.left+r.width/2,y:r.top+r.height/2}:{x:100,y:100});
+   const key=r?`${r.left}:${r.top}`:'';
+   if(key!==this.target){this.target=key;this.targetSince=Date.now();}
+   // Simulate a large transient error while the eyes move to the new point.
+   const bias=Date.now()-this.targetSince<900?600:(window.predictionBias||0);
+   this.listener(window.noPredictions?null:r?{x:r.left+r.width/2+bias,y:r.top+r.height/2}:{x:100,y:100});
   },50);
  },
  removeMouseEventListeners(){},
- recordScreenPosition(x,y,type){window.training.push({x,y,type});},
+ recordScreenPosition(x,y,type){window.training.push({x,y,type,t:Date.now()});},
  // Match WebGazer's Firefox behavior: transparent but still occupying its box.
- showVideoPreview(show){document.getElementById('webgazerVideoContainer').style.opacity=show?'1':'0';},
+ showVideoPreview(show){const el=document.getElementById('webgazerVideoContainer');if(el)el.style.opacity=show?'1':'0';},
  end(){clearInterval(this.timer);document.getElementById('webgazerVideoContainer')?.remove();}
 };
 """
@@ -84,20 +88,42 @@ def run():
         page.locator(".et-cal").click(position={"x": 10, "y": 10})
         assert page.evaluate("window.training.length") == 0
 
-        def calibrate():
+        def calibrate(low_quality=False):
             expect(page.locator("#webgazerVideoContainer")).to_have_css("opacity", "0")
             expect(page.locator("#webgazerVideoContainer")).to_have_css("pointer-events", "none")
             # Real pointer clicks catch overlays that would obstruct the target.
-            for _ in range(45):
-                page.locator(".et-dot").click()
+            for _ in range(9):
+                count = page.evaluate("window.training.length")
+                page.evaluate("document.querySelector('.et-dot').click()")
+                assert page.evaluate("window.training.length") == count
+                page.clock.run_for(1000)
+                for click in range(5):
+                    page.locator(".et-dot").click()
+                    # Multiple clicks in the same instant must not add samples.
+                    page.evaluate("document.querySelector('.et-dot')?.click()")
+                    assert page.evaluate("window.training.length") == count + click + 1
+                    if click < 4:
+                        page.clock.run_for(400)
             expect(page.locator(".et-instructions")).to_contain_text("Validación")
             expect(page.locator("#webgazerVideoContainer")).to_have_css("opacity", "0")
-            page.clock.run_for(10100)
+            page.clock.run_for(15100)
+            if low_quality:
+                expect(page.locator(".et-card")).to_contain_text("La calibración no fue buena")
+                expect(page.locator(".et-point-errors li")).to_have_count(5)
+                return
             expect(page.locator("#et-state")).to_contain_text("Seguimiento activo")
             expect(page.locator("#webgazerVideoContainer")).to_have_css("opacity", "1")
 
         calibrate()
         assert page.evaluate("window.training.length") == 45
+        points = page.evaluate("window.__studyExport().calibracion.puntos")
+        assert len(points) == 5
+        assert all(point["muestras"] > 0 and point["error_px"] < 1 for point in points)
+        assert page.evaluate("window.__studyExport().calibracion.tiempos.adaptacion_ms") == 1000
+        assert page.evaluate("window.training.every((p,i,a)=>!i||p.t-a[i-1].t>=400)")
+        page.locator(".et-calibration-report").click()
+        expect(page.locator(".et-point-errors li")).to_have_count(5)
+        page.get_by_role("button", name="Cerrar", exact=True).click()
         page.keyboard.press("Control+Shift+K")
         expect(page.locator(".et-cal")).to_be_visible()
         # A second shortcut must not create concurrent calibrations.
@@ -116,6 +142,26 @@ def run():
         assert page.evaluate("window.__gazeLog.length") == count
         assert page.locator("#webgazerVideoContainer").count() == 0
 
+        # Failed validation keeps the warning and exposes per-point diagnostics.
+        page.goto(url)
+        page.evaluate("window.predictionBias=1000")
+        page.locator('[data-choice="yes"]').click()
+        expect(page.locator(".et-cal")).to_be_visible()
+        calibrate(low_quality=True)
+        assert page.evaluate("window.__studyExport().calibracion.error_calibracion_px") > 900
+        page.locator('[data-action="continue"]').click()
+        expect(page.locator("#et-state")).to_contain_text("calidad baja")
+        page.locator('[data-action="stop"]').click()
+
+        page.goto(url)
+        page.evaluate("window.noPredictions=true")
+        page.locator('[data-choice="yes"]').click()
+        expect(page.locator(".et-cal")).to_be_visible()
+        calibrate(low_quality=True)
+        assert all(point["error_px"] is None and point["muestras"] == 0
+                   for point in page.evaluate("window.__studyExport().calibracion.puntos"))
+        expect(page.locator(".et-point-errors")).to_contain_text("sin predicciones")
+
         # Failed camera permission: readable error, restored API, no calibration.
         page.goto(url)
         page.evaluate("window.denyCamera=true")
@@ -125,7 +171,7 @@ def run():
         assert page.locator(".et-cal").count() == 0
         assert not errors, errors
         browser.close()
-        print("OK: consentimiento, inicio, calibración, recalibración, detención y permiso denegado")
+        print("OK: consentimiento, inicio, tiempos de calibración, diagnósticos, baja calidad, sin predicciones, recalibración, detención y permiso denegado")
 
 
 if __name__ == "__main__":
