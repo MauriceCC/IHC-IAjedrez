@@ -62,6 +62,17 @@ def run():
         page.locator('#step-send-1-0').click()
         expect(page.locator('#branch-1')).to_be_visible()
         assert page.evaluate("stepChats[0].answer.novelty_checked && stepChats[0].answer.paragraphs.every(p=>!threads[0].answer.paragraphs.includes(p))")
+        page.locator('[data-player="b"]').click()
+        expect(page.locator('.player-name').first).to_contain_text('Kuanynsh · Tú')
+        expect(page.locator('#player-context')).to_contain_text('sin análisis; no significa que no haya errores')
+        expect(page.locator('#analyse-side')).to_be_visible()
+        assert page.evaluate('errorRows().length')==0
+        page.locator('#review-side').select_option('rival')
+        assert page.evaluate('errorRows().every(r=>r.ply%2===1) && progressTotals.done===1')
+        expect(page.locator('#move-subtitle')).to_contain_text('ventaja')
+        page.reload()
+        expect(page.locator('.player-name').first).to_contain_text('Kuanynsh · Tú')
+        assert page.evaluate('userColor')=='b'
         assert not errors,errors
         browser.close()
         print('OK: consulta explícita, contexto, posición previa, hilos, secciones, flechas y variantes')

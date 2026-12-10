@@ -3,7 +3,7 @@
 const InterviewUI={
  headers(){
   const h=game.headers;
-  document.querySelectorAll('.player-name').forEach((el,i)=>el.textContent=h[i===0?'Black':'White']);
+  document.querySelectorAll('.player-name').forEach((el,i)=>el.textContent=h[i===0?'Black':'White']+(userConfirmed&&(i===0?'b':'w')===userColor?' · Tú':''));
   document.querySelectorAll('.player-meta').forEach((el,i)=>el.textContent='· '+h[i===0?'BlackElo':'WhiteElo']);
   document.querySelector('.board-info > .subtle').textContent=h.Date.replaceAll('.','/');
   document.querySelector('.tree-panel .panel-header .subtle').textContent=(isGemini?'10 min':isInterview?'3+0':'5 min')+' · '+h.Result;

@@ -10,7 +10,7 @@ const isGemini=studyId==='gemini';
 const isInterview=studyId==='entrevista';
 /* Color de quien consulta: blancas en las tres partidas del estudio; ?jugador=negras lo invierte.
    Sus jugadas van en el recorrido izquierdo y las del rival, alineadas a la derecha. */
-const userColor=new URLSearchParams(location.search).get('jugador')==='negras'?'b':'w';
+let userColor=new URLSearchParams(location.search).get('jugador')==='negras'?'b':'w';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const es=s=>String(s).replace(/[KQRBN]/g,c=>({K:'R',Q:'D',R:'T',B:'A',N:'C'}[c]));
@@ -190,11 +190,11 @@ const focusPly=()=>state.practice?state.practice.base+1:state.line?state.line.fo
 // The move being discussed is not the board position: explain N from N-1.
 function consultMove(ply){if(!Number.isInteger(ply)||ply<1||ply>game.moves.length)return;state={...state,cursor:ply-1,explaining:ply,line:null,practice:null};queryContext={start:ply,end:ply};contextAnchor=ply;returnLine=returnLearn=null;selected='';}
 const currentRow=()=>report?.rows.find(r=>r.ply===focusPly());
-const score=s=>s.mate_white!==null?`Mate ${s.mate_white>0?'blancas':'negras'} · ${Math.abs(s.mate_white)}`:`${s.cp_white>=0?'+':''}${(s.cp_white/100).toFixed(2)}`;
+const score=s=>s.mate_white!==null?`Mate ${s.mate_white>0?'blancas':'negras'} · ${Math.abs(s.mate_white)}`:`${s.cp_white>=0?'+':''}${(s.cp_white/100).toFixed(2)} · ${Math.abs(s.cp_white)<30?'posición equilibrada':`${Math.abs(s.cp_white)>=200?'ventaja clara':'ventaja'} de ${s.cp_white>0?'blancas':'negras'}`}`;
 const loss=r=>r.loss_cp===null?r.kind:`${(r.loss_cp/100).toFixed(2)} peones`;
 const button=(title,attrs='')=>`<button type="button" class="small-button" ${attrs}>${title}</button>`;
 function notice(text,error=false){$('notice').textContent=text;$('notice').classList.toggle('show',!!text);$('notice').classList.toggle('error',error);}
-async function api(path,data){const r=await fetch('/api/'+path+(path.startsWith('review/')?'?game='+studyId:''),{...(data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})});if(!r.ok){let body;try{body=await r.json();}catch{throw Error('No se pudo conectar con el servidor.');}throw Error(typeof body.detail==='string'?body.detail:'Revisa los datos de la consulta.');}return r.json();}
+async function api(path,data,extra={}){const query=new URLSearchParams({...path.startsWith('review/')?{game:studyId}:{},...extra});const r=await fetch('/api/'+path+(query.size?'?'+query:''),{...(data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})});if(!r.ok){let body;try{body=await r.json();}catch{throw Error('No se pudo conectar con el servidor.');}throw Error(typeof body.detail==='string'?body.detail:'Revisa los datos de la consulta.');}return r.json();}
 function controls(){const learning=!!state.practice;const inLine=state.line;$('first').disabled=busy||!game||(!inLine&&!learning&&state.cursor===0);$('last').disabled=busy||!game||(!inLine&&!learning&&state.cursor===game.moves.length);$('prev').disabled=busy||!game||learning||(inLine?inLine.offset===0:state.cursor===0);$('next').disabled=busy||!game||learning||(inLine?inLine.offset===inLine.moves.length:state.cursor===game.moves.length);$('question').disabled=busy||!game||learning;$('ask-form').querySelector('.send').disabled=busy||!game||learning;document.querySelectorAll('.step-ask-input,.step-ask-send').forEach(el=>el.disabled=busy);$('results').setAttribute('aria-busy',String(busy));}
 async function action(work,message='Consultando Stockfish…'){if(busy)return;const before=clone(state),oldLine=returnLine&&clone(returnLine),oldLearn=returnLearn&&clone(returnLearn);busy=true;notice(message);controls();try{await work();notice('');}catch(e){state=before;returnLine=oldLine;returnLearn=oldLearn;render();notice(e.message,true);}finally{busy=false;controls();}}
 async function ensureReport(){if(!report)report=await api('review/analyze',{});}
@@ -209,8 +209,8 @@ function intentRow(row){
 }
 function intentData(context,targetPly=null){
  const rows=report?.rows||[];
- const worst=rows.filter(r=>Number.isFinite(r.loss_cp)).sort((a,b)=>b.loss_cp-a.loss_cp)[0]||report?.ranking?.[0]||null;
- const grave=rows.filter(r=>severityOf(r)).sort((a,b)=>b.priority-a.priority);
+ const mine=sideRows(userColor),worst=mine.filter(r=>Number.isFinite(r.loss_cp)).sort((a,b)=>b.loss_cp-a.loss_cp)[0]||null;
+ const grave=mine.filter(r=>severityOf(r)).sort((a,b)=>b.priority-a.priority);
  const selected=context?(contextWorstRow(context)||rows.find(r=>r.ply===context.end)):targetPly?rows.find(r=>r.ply===targetPly):null;
  return {
   worstRow:intentRow(worst),
@@ -263,7 +263,7 @@ function renderBoard(){if(!game)return;const pos=currentPosition(),practice=stat
  $('board').innerHTML=html+boardArrows();
   $('current-move').textContent=practice?(practice.moves.length?label(practice.base+practice.moves.length,practice.sans.at(-1)):'Antes de '+label(practice.base+1)):line?(line.offset?label(line.base+line.offset,line.sans.at(-1)):'Antes de la variante'):state.explaining?'Antes de '+label(state.explaining):label(state.cursor);
   const moveRow=!practice&&!line&&report?.rows.find(r=>r.ply===focusPly());
- $('move-subtitle').innerHTML=practice?'Práctica · variante propia':line?`Variante · ${line.offset}/${line.moves.length}`:moveRow?`${severityBadge(moveRow,true)}${moveRow.loss_cp!==null&&moveRow.loss_cp>=50?` · −${(moveRow.loss_cp/100).toFixed(2)}`:''}`:esc(state.cursor%2===0&&state.cursor?'Jugada de negras':'Partida de '+game.headers.White);
+  $('move-subtitle').innerHTML=practice?'Práctica · variante propia':line?`Variante · ${line.offset}/${line.moves.length}`:moveRow?`${severityBadge(moveRow,true)} · <span title="Evaluación de la posición después de la jugada, desde blancas">${esc(score(moveRow.played))}</span>${moveRow.loss_cp!==null&&moveRow.loss_cp>=50?` · pérdida estimada: ${(moveRow.loss_cp/100).toFixed(2)} peones`:''}`:esc(state.cursor%2===0&&state.cursor?'Jugada de negras':'Partida de '+game.headers.White);
  $('side-to-move').textContent=(pos.checkmate?'Jaque mate':`Turno: ${pos.turn}${pos.check?' · jaque':''}`);
  $('board').setAttribute('aria-label','Tablero: '+$('current-move').textContent);
   const hint=$('board-mode-hint');hint.classList.remove('warn');hint.hidden=!practice&&!line&&!state.explaining;hint.textContent=practice?'Selecciona una pieza y un destino legal.':line?'Recorre la variante con ‹ ›. Esc vuelve a la partida.':state.explaining?'Antes de la jugada · naranja: jugada real · verde discontinua: alternativa (si coincide, se muestra una sola flecha).':'';
@@ -273,7 +273,7 @@ function revealSelection(){const scroller=document.querySelector('.tree-scroll')
 /* Consultas en «Jugadas y variantes»: cada pregunta principal y, debajo, las hechas dentro de sus pasos. */
 function queryLinks(ply){return threads.filter(t=>t.ply!==null&&t.ply===ply).map(t=>`<button type="button" class="tree-move query-link" data-thread="${t.id}">↳ ${esc(questionTitle(t.question))}</button>`+stepChats.filter(c=>c.threadId===t.id).map(c=>`<button type="button" class="tree-move query-link step-query-link" data-step-chat="${c.id}" title="Consulta del paso ${c.step+1}">↳ <span class="step-query-no">Paso ${c.step+1}</span> ${esc(c.question)}</button>`).join('')).join('');}
 function openStepChat(c){const t=threads.find(t=>t.id===c.threadId);if(!t)return;const index=c.sectionId?threadSections(t).findIndex(s=>s.id===c.sectionId):c.step;if(index<0)return;sectionUI(t,index).branches[c.id]=true;openThread(t);if(c.answer.target_ply){consultMove(c.answer.target_ply);renderBoard();renderTree();renderQueryContext();}const branch=document.getElementById('branch-'+c.id);branch?.querySelector('summary')?.focus({preventScroll:true});branch?.scrollIntoView({block:'nearest'});saveConversation();}
-function treeLanes(){const name=c=>esc(game.headers[c==='w'?'White':'Black']||(c==='w'?'Blancas':'Negras')),rival=userColor==='w'?'b':'w',side=c=>c==='w'?'blancas':'negras';return `<div class="tree-lanes"><span class="lane-player" title="Tus jugadas (${side(userColor)})"><i class="lane-dot ${side(userColor)}" aria-hidden="true"></i><span class="lane-text"><b>Tú</b><small>${name(userColor)}</small></span></span><span class="lane-rival" title="Jugadas del rival (${side(rival)})"><span class="lane-text"><b>Rival</b><small>${name(rival)}</small></span><i class="lane-dot ${side(rival)}" aria-hidden="true"></i></span></div>`;}
+function treeLanes(){const name=c=>esc(game.headers[c==='w'?'White':'Black']||(c==='w'?'Blancas':'Negras')),rival=userColor==='w'?'b':'w',side=c=>c==='w'?'blancas':'negras';return `<div class="tree-lanes"><span class="lane-player" title="${userConfirmed?'Tus jugadas':'Bando provisional'} (${side(userColor)})"><i class="lane-dot ${side(userColor)}" aria-hidden="true"></i><span class="lane-text"><b>${userConfirmed?'Tú':side(userColor)}</b><small>${name(userColor)}</small></span></span><span class="lane-rival" title="${userConfirmed?'Jugadas del rival':'Otro bando'} (${side(rival)})"><span class="lane-text"><b>${userConfirmed?'Rival':side(rival)}</b><small>${name(rival)}</small></span><i class="lane-dot ${side(rival)}" aria-hidden="true"></i></span></div>`;}
 function renderTree(){if(!game)return;let html=treeLanes()+`<div class="tree-entry start-entry ${state.cursor===0&&!state.line&&!state.practice?'selected':''}">${button('Posición inicial','data-ply="0"')}${queryLinks(0)}</div>`;const highlighted=new Set([...threads,...stepChats].flatMap(t=>t.answer.highlightPlys||[]));
  for(let ply=1;ply<=game.moves.length;ply++){
   const row=report?.rows.find(r=>r.ply===ply),qs=threads.filter(t=>t.ply===ply);
@@ -472,5 +472,5 @@ function bind(){
    $('results').addEventListener('submit',e=>{const f=e.target.closest('[data-ask-step]');if(!f)return;e.preventDefault();const input=f.querySelector('input'),question=input.value.trim();if(!question)return;askStep(question,Number(f.dataset.askStep),Number(f.dataset.stepPly),Number(f.dataset.thread));});
  $('ask-form').onsubmit=e=>{e.preventDefault();ask($('question').value);};
 }
-async function start(){controls();initDisplaySettings();initShortcuts();try{game=await api('review/game');report=game.report||null;restoreConversation();restoreReviewed();InterviewUI.headers();bind();resetGhostIdle();render();}catch(e){$('results').innerHTML=`<div class="lesson-prompt">${esc(e.message)} Inicia el servidor local y recarga la página.</div>`;notice('No se pudo cargar la partida.',true);}}
+async function start(){controls();initDisplaySettings();initShortcuts();try{game=await api('review/game');report=game.report||null;initPlayerContext();restoreConversation();restoreReviewed();InterviewUI.headers();bind();resetGhostIdle();render();}catch(e){$('results').innerHTML=`<div class="lesson-prompt">${esc(e.message)} Inicia el servidor local y recarga la página.</div>`;notice('No se pudo cargar la partida.',true);}}
 start();

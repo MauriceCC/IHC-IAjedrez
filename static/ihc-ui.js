@@ -24,7 +24,7 @@ function saveReviewed(){writeStore(reviewedKey(),[...reviewed]);}
 function answerReviewsMove(answer){return answer?.supported!==false&&Number.isInteger(answer?.target_ply)&&answer.target_ply>0&&ExplanationCore.sections(answer).some(s=>['evaluation','alternative','consequences','continuation','comparison'].includes(s.kind));}
 function markAnswerReviewed(answer){if(answerReviewsMove(answer))markReviewed(answer.target_ply);}
 function restoreReviewed(){const saved=readStore(reviewedKey(),null);reviewed.clear();if(Array.isArray(saved))saved.filter(Number.isInteger).forEach(p=>reviewed.add(p));else{for(const t of [...threads,...stepChats])markAnswerReviewed(t.answer);saveReviewed();}lastReviewed=null;}
-function errorRows(){return report?report.ranking.filter(r=>r.priority>=50):[];}
+function errorRows(){return report?sideRows().filter(r=>r.priority>=50).sort((a,b)=>b.priority-a.priority):[];}
 function markReviewed(ply){
  const row=report?.rows.find(r=>r.ply===ply);
  if(!severityOf(row)||reviewed.has(ply))return;
@@ -43,6 +43,7 @@ function progressCounts(){
  return SEVERITY.map(s=>{const list=rows.filter(r=>severityOf(r)===s.id);return {...s,total:list.length,done:list.filter(r=>reviewed.has(r.ply)).length};}).filter(s=>s.total);
 }
 function renderProgress(){
+ renderPlayerContext();
  if(!report)return;
  const box=$('progress');
  const counts=progressCounts(),total=counts.reduce((a,c)=>a+c.total,0),done=counts.reduce((a,c)=>a+c.done,0);

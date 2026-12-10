@@ -216,16 +216,61 @@ def review_module(game):
     return {'entrevista': interview, 'gemini': gemini, 'mauricio': review}[game]
 
 
+# Supplemental side analysis never overwrites the supplied historical report.
+_review_side_rows = {}
+
+def merge_side_rows(game, loaded, report):
+    key=(game,history_evidence.fingerprint(loaded['pgn']))
+    rows={r['ply']:r for r in report['rows']+report.get('opponent',[])}
+    rows.update(_review_side_rows.get(key,{}))
+    return {**report,'rows':sorted(rows.values(),key=lambda r:r['ply'])}
+
+def loaded_review_report(game):
+    module=review_module(game);loaded=module.load_game()
+    report=history_evidence.load(game,loaded['pgn'],review.DEPTH,review.SECONDS) or review_call(module.analyze_game)
+    return loaded,merge_side_rows(game,loaded,report)
+
+
 @app.get("/api/review/game")
 def review_game(game: str = 'mauricio'):
     loaded = review_module(game).load_game()
     loaded['report'] = history_evidence.load(game, loaded['pgn'], review.DEPTH, review.SECONDS)
+    if loaded['report']:
+        loaded['report']=merge_side_rows(game,loaded,loaded['report'])
     return loaded
 
 
 @app.post("/api/review/analyze")
 def review_analyze(game: str = 'mauricio'):
-    return review_call(review_module(game).analyze_game)
+    return loaded_review_report(game)[1]
+
+
+@app.post('/api/review/side')
+def review_analyze_side(game: str = 'mauricio', side: str = 'black'):
+    if side not in ('white','black'):
+        raise HTTPException(422,'Bando inválido.')
+    loaded,report=loaded_review_report(game)
+    wanted=[p for p in range(1,len(loaded['moves'])+1) if (p%2==1)==(side=='white')]
+    missing=set(wanted)-{r['ply'] for r in report['rows']}
+    if missing:
+        path=engine_path()
+        if not path:
+            raise HTTPException(503,'Falta Stockfish para completar el análisis de este bando; no se mostrarán cero errores como si estuviera analizado.')
+        key=(game,history_evidence.fingerprint(loaded['pgn']))
+        try:
+            with review.ENGINE_LOCK, chess.engine.SimpleEngine.popen_uci(path,timeout=15) as engine:
+                engine.configure({'Threads':1,'Hash':128})
+                board=chess.Board();extra={}
+                for ply,uci in enumerate(loaded['moves'],1):
+                    move=chess.Move.from_uci(uci)
+                    if ply in missing:
+                        extra[ply]=dict(ply=ply,label=review.label(ply,board.san(move)),**review.compare(engine,board,move))
+                    board.push(move)
+                _review_side_rows.setdefault(key,{}).update(extra)
+        except (OSError,chess.engine.EngineError,TimeoutError) as exc:
+            raise HTTPException(503,'No se pudo completar el análisis del bando. Los resultados guardados no se modificaron.') from exc
+        report=merge_side_rows(game,loaded,report)
+    return dict(side=side,complete=True,rows=[r for r in report['rows'] if r['ply'] in wanted])
 
 
 @app.post("/api/review/query")
@@ -236,6 +281,14 @@ def review_query(data: ReviewQuestion, game: str = 'mauricio'):
     if data.ply > len(module.load_game()['moves']):
         raise HTTPException(422, 'La posición no pertenece a la partida.')
     question = data.question
+    if data.ply and data.ply%2==0:
+        import review_teaching
+        loaded,report=loaded_review_report(game)
+        row=next((r for r in report['rows'] if r['ply']==data.ply),None)
+        if row is None:
+            return dict(question=question,target_ply=data.ply,supported=False,paragraphs=['Esta jugada del bando negro todavía no tiene análisis. Completa el análisis de ese bando para compararla.'],lines=[])
+        teaching=review_teaching.explain(loaded,row)
+        return dict(question=question,target_ply=data.ply,supported=True,paragraphs=[teaching['idea'],teaching['alternative'],teaching['evaluation']],lines=[dict(base=data.ply-1,moves=row['best']['pv'],name='Alternativa principal de Stockfish'),dict(base=data.ply-1,moves=row['played']['pv'],name='Jugada real y respuesta calculada')])
     if data.context:
         question += f"\nContexto de jugada seleccionado por el usuario: {data.context}."
     return review_call(module.query, question, data.ply)
@@ -244,10 +297,8 @@ def review_query(data: ReviewQuestion, game: str = 'mauricio'):
 @app.post('/api/review/teaching')
 def review_teaching_text(data: ReviewQuestion, game: str = 'mauricio'):
     import review_teaching
-    module = review_module(game)
-    loaded = module.load_game()
-    report = history_evidence.load(game, loaded['pgn'], review.DEPTH, review.SECONDS) or review_call(module.analyze_game)
-    row = next((r for r in report['rows'] + report.get('opponent', []) if r['ply'] == data.ply), None)
+    loaded,report=loaded_review_report(game)
+    row = next((r for r in report['rows'] if r['ply'] == data.ply), None)
     if row is None:
         raise HTTPException(422, 'No hay análisis de esa jugada; no se inventará una explicación.')
     return review_teaching.explain(loaded, row)
@@ -256,9 +307,8 @@ def review_teaching_text(data: ReviewQuestion, game: str = 'mauricio'):
 @app.post('/api/review/followup')
 def review_followup(data: ReviewQuestion, game: str = 'mauricio'):
     import review_teaching
-    module=review_module(game);loaded=module.load_game()
-    report=history_evidence.load(game,loaded['pgn'],review.DEPTH,review.SECONDS) or review_call(module.analyze_game)
-    row=next((r for r in report['rows']+report.get('opponent',[]) if r['ply']==data.ply),None)
+    loaded,report=loaded_review_report(game)
+    row=next((r for r in report['rows'] if r['ply']==data.ply),None)
     if row is None:
         return dict(question=data.question,target_ply=data.ply,supported=True,paragraphs=[],sections=[],novelty_checked=True,followups=['¿Qué aspecto quieres explorar en otra jugada?'])
     return review_teaching.followup(loaded,row,data.question,data.ancestors)
