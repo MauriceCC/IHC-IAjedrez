@@ -50,6 +50,11 @@ def run():
         assert page.evaluate('state.line.offset===0')
         page.keyboard.press('Escape')
         expect(page.locator('#composer-context')).to_contain_text('5. Ag5')
+        page.locator('#deepen-1-0').click()
+        page.locator('#step-ask-1-0').fill('¿Qué alternativa era mejor?')
+        page.locator('#step-send-1-0').click()
+        expect(page.locator('#branch-1')).to_be_visible()
+        assert page.evaluate("stepChats[0].answer.novelty_checked && stepChats[0].answer.paragraphs.every(p=>!threads[0].answer.paragraphs.includes(p))")
         assert not errors,errors
         browser.close()
         print('OK: consulta explícita, contexto, posición previa, hilos, secciones, flechas y variantes')

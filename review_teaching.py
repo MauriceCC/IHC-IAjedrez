@@ -1,6 +1,8 @@
 """Short, position-grounded teaching text; no invented tactical diagnoses."""
 import chess
 import review
+import re
+import unicodedata
 
 PIECES = {chess.PAWN:'peón', chess.KNIGHT:'caballo', chess.BISHOP:'alfil', chess.ROOK:'torre', chess.QUEEN:'dama', chess.KING:'rey'}
 
@@ -50,3 +52,52 @@ def explain(game, row):
     return dict(idea=idea, alternative=alternative, evaluation=evaluation, classification=row['kind'],
                 actual=actual, best=best, reply=reply, same=same,
                 limits='El motor compara algunas continuaciones; puede haber otras buenas opciones. No todas las respuestas mostradas son obligatorias.')
+
+def tokens(text):
+    return re.findall(r'\w+', ''.join(c for c in unicodedata.normalize('NFD',text.lower()) if not unicodedata.combining(c)))
+
+def repeats(text, shown):
+    a=tokens(text)
+    for previous in shown:
+        b=tokens(previous)
+        if len(a)>=5 and (' '.join(a) in ' '.join(b) or ' '.join(b) in ' '.join(a) and len(b)>=5):
+            return True
+        grams={tuple(b[i:i+7]) for i in range(max(0,len(b)-6))}
+        if any(tuple(a[i:i+7]) in grams for i in range(max(0,len(a)-6))):
+            return True
+    return False
+
+def followup(game, row, question, ancestors):
+    board=review.board_for(game['moves'][:row['ply']-1]);actual=chess.Move.from_uci(row['move'])
+    after=board.copy();after.push(actual);piece=PIECES[board.piece_at(actual.from_square).piece_type];square=chess.square_name(actual.to_square)
+    attackers=after.attackers(after.turn,actual.to_square)
+    where=', '.join(chess.square_name(s) for s in sorted(attackers))
+    safety=(f'Comprueba la seguridad de la pieza: el {piece} situado en {square} recibe ataques desde {where}. Cuenta sus defensores antes de decidir si puede permanecer allí.' if attackers else
+            f'El {piece} de {square} no recibe un ataque directo en la posición inmediata. Para explicar el resultado hay que comparar las respuestas y no suponer que la pieza se pierde en ese mismo momento.')
+    candidates=[('Seguridad de la pieza',safety)]
+    best=row['best']['pv']
+    if len(best)>=3:
+        replay=board.copy();first=[]
+        for uci in best[:2]:
+            first.append(review.spanish(replay.san(chess.Move.from_uci(uci))));replay.push_uci(uci)
+        next_move=move_fact(replay,best[2])
+        candidates.insert(0,('Un paso más en el plan',f'En la variante de ejemplo, tras {" y ".join(first)}, el siguiente paso de tu bando es {next_move["san"]}: {next_move["detail"]}. Prueba esa secuencia en el tablero; describe esta línea, no un plan obligatorio.'))
+    captures=[review.spanish(after.san(m)) for m in after.legal_moves if after.is_capture(m)]
+    if captures:
+        candidates.append(('Recursos que puede explorar el rival',f'En la posición que dejas, el rival dispone de estas capturas legales: {", ".join(captures[:4])}. Ser legales no las convierte automáticamente en buenas: antes de hacer una jugada tranquila, comprueba qué cambiaría con cada captura.'))
+    alternative=row['best']['pv'][0] if row['best']['pv'] else row['move']
+    candidate_board=board.copy();candidate_board.push_uci(alternative)
+    actual_check=after.is_check();alternative_check=candidate_board.is_check()
+    if actual_check!=alternative_check:
+        candidates.append(('Iniciativa y respuesta del rival',f'Hay una diferencia concreta de iniciativa: {review.spanish(board.san(chess.Move.from_uci(alternative if alternative_check else row["move"])))} da jaque y exige resolverlo; la otra opción deja al rival elegir una respuesta sin esa obligación.'))
+    if re.search(r'rival|amenaza|captur',question,re.I):
+        candidates.sort(key=lambda c:0 if 'rival' in c[0] else 1)
+    shown=list(ancestors);sections=[]
+    for title,text in candidates:
+        if not repeats(text,shown):
+            sections.append(dict(id='new-'+str(len(sections)),kind='consequences',title=title,paragraphs=[text]));shown.append(text)
+            break
+    return dict(question=question,target_ply=row['ply'],supported=True,sections=sections,
+                paragraphs=[p for s in sections for p in s['paragraphs']],novelty_checked=True,
+                followups=[] if sections else ['¿Qué casillas conviene vigilar?','¿Cómo puedo comprobar esta variante en el tablero?'],
+                source='Detalle adicional basado en movimientos legales y la variante guardada; no repite el texto aportado como contexto.')
