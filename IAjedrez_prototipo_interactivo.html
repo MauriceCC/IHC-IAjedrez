@@ -243,6 +243,28 @@ details.more summary::-webkit-details-marker{display:none}details.more[open] sum
 .tree-entry.context-selected>.tree-move-row>.tree-move{border-color:#9cbcf0;background:#f2f7ff}.tree-entry.ghost-highlight>.tree-move-row>.tree-move{box-shadow:inset 3px 0 #c64242;background:#fff4f2}
 .tree-error-link{flex:none;min-width:26px;min-height:26px;margin-right:2px;border:1px solid transparent;text-decoration:underline;text-underline-offset:2px}
 .tree-error-link:hover{border-color:currentColor}
+/* Dos recorridos: jugador (quien consulta) a la izquierda, rival alineado a la derecha. */
+.tree-list{border-left:0;margin:0 12px;padding:0 17px}
+.tree-list::before,.tree-list::after{content:"";position:absolute;top:0;bottom:0;width:2px;background:#d4dee9}
+.tree-list::before{left:0}.tree-list::after{right:0}
+.tree-lanes{position:sticky;top:-10px;z-index:2;display:flex;justify-content:space-between;gap:6px;margin:0 -17px 6px;padding:6px 0;background:#fff;border-bottom:1px solid #e3eaf3;font-size:11px;font-weight:700;color:#3b4a5d}
+.tree-lanes>span{display:flex;align-items:center;gap:5px;min-width:0;max-width:50%}
+.tree-lanes .lane-rival{justify-content:flex-end;text-align:right}
+.lane-text{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.lane-text small{font-size:10.5px;font-weight:600;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lane-dot{flex:none;width:9px;height:9px;border-radius:50%;border:2px solid #a3b0c1;background:#fff}.lane-dot.negras{background:#171c24;border-color:#171c24}
+.tree-entry.player-move{margin-right:16%}
+.tree-entry.rival-move{margin-left:16%}
+.tree-entry.rival-move::before{left:auto;right:-21px}
+.tree-entry.rival-move>.tree-move-row{flex-direction:row-reverse}
+.tree-entry.rival-move>.tree-move-row>.tree-move{flex-direction:row-reverse;text-align:right}
+.tree-entry.rival-move>.tree-move-row>.tree-error-link{margin:0 0 0 2px}
+.tree-entry.rival-move.selected>.tree-move-row>.tree-move{box-shadow:inset -3px 0 var(--blue)}
+.tree-entry.rival-move.ghost-highlight>.tree-move-row>.tree-move{box-shadow:inset -3px 0 #c64242}
+.tree-entry.rival-move>.branch-wrap{margin:7px 9px 10px 0;border-left:0;border-right:2px solid #b7cef4;padding:0 12px 0 0}
+.tree-entry.rival-move .query-link{justify-content:flex-end;text-align:right}
+@media(min-width:661px){.tree-entry.rival-move::before{right:-19px}}
+.fig{display:inline-block;font-family:"DejaVu Sans","Segoe UI Symbol","Noto Sans Symbols 2","Arial Unicode MS",serif;font-size:1.3em;line-height:1;vertical-align:-.08em;margin-right:-.08em;font-weight:400;color:#1e2834}
 .board-error-link{font-family:inherit;border:0;text-decoration:underline;text-underline-offset:2px}
 .evaluation-table{min-width:330px}
 .evaluation-table th,.evaluation-table td{padding:9px 7px}
@@ -461,7 +483,7 @@ html.hc .result-area a,html.hc .ext-link{text-decoration:underline}
 <script src="/static/explanation-core.js?v=timeline-1"></script>
 <script src="/static/conversation-store.js?v=timeline-1"></script>
 <script src="/static/chat-intents.js?v=timeline-1"></script>
-<script src="/static/review.js?v=timeline-1"></script>
+<script src="/static/review.js?v=figurine-1"></script>
 <script src="/static/download-study.js"></script>
 <script src="/static/evaluation-bootstrap.js?v=scanpath-4"></script>
 </body>

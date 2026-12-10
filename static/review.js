@@ -8,6 +8,9 @@ const useIntents=question=>taskMockEnabled||ChatIntents.detect(question).length>
 const studyId=['mauricio','gemini'].includes(requestedStudy)?requestedStudy:'entrevista';
 const isGemini=studyId==='gemini';
 const isInterview=studyId==='entrevista';
+/* Color de quien consulta: blancas en las tres partidas del estudio; ?jugador=negras lo invierte.
+   Sus jugadas van en el recorrido izquierdo y las del rival, alineadas a la derecha. */
+const userColor=new URLSearchParams(location.search).get('jugador')==='negras'?'b':'w';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const es=s=>String(s).replace(/[KQRBN]/g,c=>({K:'R',Q:'D',R:'T',B:'A',N:'C'}[c]));
@@ -52,6 +55,10 @@ let ghostEvents=[];try{ghostEvents=JSON.parse(localStorage.getItem(ghostLogKey)|
 function recordGhostEvent(event,fields={}){const entry={event,...fields,...(new URLSearchParams(location.search).get('eyetrack')==='1'?{t:Date.now()}:{}),timestamp:new Date().toISOString()};ghostEvents.push(entry);try{localStorage.setItem(ghostLogKey,JSON.stringify(ghostEvents));}catch{}return entry;}
 window.__ghostLog={export:()=>JSON.stringify(ghostEvents,null,2),get events(){return ghostEvents;}};
 const label=(ply,san=game?.sans[ply-1])=>ply===0?'Posición inicial':`${Math.ceil(ply/2)}${ply%2?'.':'…'} ${es(san)}`;
+/* Notación figurativa para «Jugadas y variantes»: Dxd7 → ♕xd7 (el color del icono es el del bando).
+   El lector de pantalla sigue oyendo la inicial en español (D, T, A, C, R); los peones no llevan icono. */
+function figurine(letter,white){const glyph=symbols[white?letter:letter.toLowerCase()];return `<span class="fig ${white?'fig-white':'fig-black'}" aria-hidden="true">${glyph}\uFE0E</span><span class="sr-only">${es(letter)}</span>`;}
+const labelHTML=ply=>{if(ply===0)return 'Posición inicial';const san=game.sans[ply-1],white=ply%2===1;return `${Math.ceil(ply/2)}${white?'.':'…'} `+esc(san).replace(/^([KQRBN])/,(m,l)=>figurine(l,white)).replace(/=([QRBN])/,(m,l)=>'='+figurine(l,white));};
 const severityOrder={grave:0,error:1,inacc:2};
 function contextWorstRow(context=queryContext){
  if(!report||!context)return null;
@@ -260,12 +267,13 @@ function revealSelection(){const scroller=document.querySelector('.tree-scroll')
 /* Consultas en «Jugadas y variantes»: cada pregunta principal y, debajo, las hechas dentro de sus pasos. */
 function queryLinks(ply){return threads.filter(t=>t.ply!==null&&t.ply===ply).map(t=>`<button type="button" class="tree-move query-link" data-thread="${t.id}">↳ ${esc(questionTitle(t.question))}</button>`+stepChats.filter(c=>c.threadId===t.id).map(c=>`<button type="button" class="tree-move query-link step-query-link" data-step-chat="${c.id}" title="Consulta del paso ${c.step+1}">↳ <span class="step-query-no">Paso ${c.step+1}</span> ${esc(c.question)}</button>`).join('')).join('');}
 function openStepChat(c){const t=threads.find(t=>t.id===c.threadId);if(!t)return;const index=c.sectionId?threadSections(t).findIndex(s=>s.id===c.sectionId):c.step;if(index<0)return;sectionUI(t,index).branches[c.id]=true;openThread(t);const branch=document.getElementById('branch-'+c.id);branch?.querySelector('summary')?.focus({preventScroll:true});branch?.scrollIntoView({block:'nearest'});saveConversation();}
-function renderTree(){if(!game)return;let html=`<div class="tree-entry ${state.cursor===0&&!state.line&&!state.practice?'selected':''}">${button('Posición inicial','data-ply="0"')}${queryLinks(0)}</div>`;const highlighted=new Set([...threads,...stepChats].flatMap(t=>t.answer.highlightPlys||[]));
+function treeLanes(){const name=c=>esc(game.headers[c==='w'?'White':'Black']||(c==='w'?'Blancas':'Negras')),rival=userColor==='w'?'b':'w',side=c=>c==='w'?'blancas':'negras';return `<div class="tree-lanes"><span class="lane-player" title="Tus jugadas (${side(userColor)})"><i class="lane-dot ${side(userColor)}" aria-hidden="true"></i><span class="lane-text"><b>Tú</b><small>${name(userColor)}</small></span></span><span class="lane-rival" title="Jugadas del rival (${side(rival)})"><span class="lane-text"><b>Rival</b><small>${name(rival)}</small></span><i class="lane-dot ${side(rival)}" aria-hidden="true"></i></span></div>`;}
+function renderTree(){if(!game)return;let html=treeLanes()+`<div class="tree-entry start-entry ${state.cursor===0&&!state.line&&!state.practice?'selected':''}">${button('Posición inicial','data-ply="0"')}${queryLinks(0)}</div>`;const highlighted=new Set([...threads,...stepChats].flatMap(t=>t.answer.highlightPlys||[]));
  for(let ply=1;ply<=game.moves.length;ply++){
   const row=report?.rows.find(r=>r.ply===ply),qs=threads.filter(t=>t.ply===ply);
   const sev=severityOf(row),sym=sev&&SEVERITY.find(s=>s.id===sev).symbol;
    const selectedContext=queryContext&&ply>=queryContext.start&&ply<=queryContext.end;
-    html+=`<div class="tree-entry ${ply%2?'white-move':'black-move'} ${focusPly()===ply?'selected':''} ${selectedContext?'context-selected':''} ${highlighted.has(ply)?'ghost-highlight':''}"><div class="tree-move-row"><button type="button" class="tree-move" data-ply="${ply}" ${focusPly()===ply?'aria-current="step"':''}><span>${esc(label(ply))}${sev&&reviewed.has(ply)?' <span class="rev-mark" title="Revisado" aria-label="revisado">✓</span>':''}</span>${qs.length?`<span class="query-count" title="Consultas vinculadas a esta jugada">${qs.length} ${qs.length===1?'consulta':'consultas'}</span>`:''}</button>${sev?`<button type="button" class="flag tree-error-link sev-${sev}" data-error-ply="${ply}" title="Seleccionar ${esc(label(ply))}" aria-label="Seleccionar ${esc(row.kind)} de ${esc(label(ply))}">${sym}</button>`:''}</div>${qs.length?`<div class="branch-wrap">${queryLinks(ply)}</div>`:''}</div>`;
+    html+=`<div class="tree-entry ${ply%2?'white-move':'black-move'} ${(ply%2?'w':'b')===userColor?'player-move':'rival-move'} ${focusPly()===ply?'selected':''} ${selectedContext?'context-selected':''} ${highlighted.has(ply)?'ghost-highlight':''}"><div class="tree-move-row"><button type="button" class="tree-move" data-ply="${ply}" ${focusPly()===ply?'aria-current="step"':''}><span class="move-san">${labelHTML(ply)}${sev&&reviewed.has(ply)?' <span class="rev-mark" title="Revisado" aria-label="revisado">✓</span>':''}</span>${qs.length?`<span class="query-count" title="Consultas vinculadas a esta jugada">${qs.length} ${qs.length===1?'consulta':'consultas'}</span>`:''}</button>${sev?`<button type="button" class="flag tree-error-link sev-${sev}" data-error-ply="${ply}" title="Seleccionar ${esc(label(ply))}" aria-label="Seleccionar ${esc(row.kind)} de ${esc(label(ply))}">${sym}</button>`:''}</div>${qs.length?`<div class="branch-wrap">${queryLinks(ply)}</div>`:''}</div>`;
  }
  if(state.line)html+=`<div class="branch-wrap"><div class="branch-label">Variante en el tablero</div><span>${esc(state.line.name)}</span>${button('Volver al análisis','data-back-line')}</div>`;
  $('tree').innerHTML=html;
