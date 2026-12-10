@@ -234,6 +234,18 @@ def review_query(data: ReviewQuestion, game: str = 'mauricio'):
     return review_call(module.query, question, data.ply)
 
 
+@app.post('/api/review/teaching')
+def review_teaching_text(data: ReviewQuestion, game: str = 'mauricio'):
+    import review_teaching
+    module = review_module(game)
+    loaded = module.load_game()
+    report = history_evidence.load(game, loaded['pgn'], review.DEPTH, review.SECONDS) or review_call(module.analyze_game)
+    row = next((r for r in report['rows'] + report.get('opponent', []) if r['ply'] == data.ply), None)
+    if row is None:
+        raise HTTPException(422, 'No hay análisis de esa jugada; no se inventará una explicación.')
+    return review_teaching.explain(loaded, row)
+
+
 @app.post("/api/review/compare")
 def review_compare(data: Candidate):
     return review_call(review.practice, data.moves, data.candidate)

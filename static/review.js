@@ -44,7 +44,7 @@ function restoreConversation(){
 function sectionUI(thread,index){const section=threadSections(thread)[index];thread.sectionUI=Object.assign(Object.create(null),thread.sectionUI||{});return thread.sectionUI[section.id]??={open:false,draft:'',branches:{}};}
 function threadSections(thread){thread.answer.sections=ExplanationCore.sections(thread.answer);return thread.answer.sections;}
 function prepareAnswer(answer){
- const result=ExplanationCore.attach(answer),row=report?.rows.find(r=>r.ply===answer.target_ply);
+ const row=report?.rows.find(r=>r.ply===answer.target_ply),result=ExplanationCore.attach(ReviewTeaching.present(answer,row?.teaching,answer.question||''));
  if(!result.lines?.length&&result.intents?.length&&row&&result.sections.some(s=>['evaluation','alternative','continuation'].includes(s.kind)))result.lines=[{base:row.ply-1,moves:row.best.pv,name:'Alternativa principal de Stockfish'},{base:row.ply-1,moves:row.played.pv,name:'Jugada real y respuesta calculada'}].filter(l=>l.moves?.length);
  if(row&&result.sections.some(s=>['evaluation','alternative','continuation'].includes(s.kind))){result.engine??=report.engine;result.generated_at??=report.generated_at;result.evidence_refs=[{ply:row.ply,fields:['played','best'],engine:result.engine,generated_at:result.generated_at}];}
  return result;
@@ -198,6 +198,7 @@ async function api(path,data){const r=await fetch('/api/'+path+(path.startsWith(
 function controls(){const learning=!!state.practice;const inLine=state.line;$('first').disabled=busy||!game||(!inLine&&!learning&&state.cursor===0);$('last').disabled=busy||!game||(!inLine&&!learning&&state.cursor===game.moves.length);$('prev').disabled=busy||!game||learning||(inLine?inLine.offset===0:state.cursor===0);$('next').disabled=busy||!game||learning||(inLine?inLine.offset===inLine.moves.length:state.cursor===game.moves.length);$('question').disabled=busy||!game||learning;$('ask-form').querySelector('.send').disabled=busy||!game||learning;document.querySelectorAll('.step-ask-input,.step-ask-send').forEach(el=>el.disabled=busy);$('results').setAttribute('aria-busy',String(busy));}
 async function action(work,message='Consultando Stockfish…'){if(busy)return;const before=clone(state),oldLine=returnLine&&clone(returnLine),oldLearn=returnLearn&&clone(returnLearn);busy=true;notice(message);controls();try{await work();notice('');}catch(e){state=before;returnLine=oldLine;returnLearn=oldLearn;render();notice(e.message,true);}finally{busy=false;controls();}}
 async function ensureReport(){if(!report)report=await api('review/analyze',{});}
+async function ensureTeaching(ply){const row=report?.rows.find(r=>r.ply===ply);if(row&&!row.teaching)row.teaching=await api('review/teaching',{question:'Explicación de la posición',ply});}
 const materialValue={p:1,n:3,b:3,r:5,q:9,k:0};
 function materialAt(ply){const totals={blancas:0,negras:0};for(const piece of Object.values(game.positions[ply].pieces)){const side=piece===piece.toUpperCase()?'blancas':'negras';totals[side]+=materialValue[piece.toLowerCase()]||0;}return totals;}
 function normalizedText(text){return ChatIntents.normalize(text);}
@@ -229,7 +230,8 @@ async function askTaskMock(question,selectedContext=queryContext){
   const data=refPly||(learnTarget&&!selectedContext)?intentData(null,refPly||learnTarget):intentData(selectedContext);
   const composed=ChatIntents.compose(question,data);
   const targetPly=refPly||learnTarget||(selectedContext?contextTargetPly(selectedContext):0)||ChatIntents.findMove(question,data)?.ply||(composed.highlightPlys.length===1?composed.highlightPlys[0]:0);
-   const answer=prepareAnswer({...composed,target_ply:targetPly});
+   if(targetPly)await ensureTeaching(targetPly);
+   const answer=prepareAnswer({...composed,question,target_ply:targetPly});
   const context=clone({...state,line:null,practice:null,secondary:null});
   added={id:nextThread++,question,answer,context:{...context,queryContext:clone(selectedContext)},ply:treePly(targetPly),learn:learnTarget};
    threads.push(added);if(new URLSearchParams(location.search).get('eyetrack')==='1')recordGhostEvent('assistant_response_shown',{thread_id:added.id});remember();
@@ -335,7 +337,7 @@ function openThread(t){if(!t)return;remember();queryContext=clone(t.context.quer
 function sectionLines(thread,index){
  const sections=threadSections(thread);
  return (thread.answer.lines||[]).map((line,j)=>{
-  const preferred=/alternativ|candidata/i.test(line.name||'')?'alternative':'consequences';
+   const preferred=/alternativ|candidata/i.test(line.name||'')?'alternative':'continuation';
   const section=sections.find(s=>s.kind===preferred)||sections.find(s=>s.kind==='continuation')||sections[0];
   return section?.id===sections[index].id?`<button type="button" id="answer-line-${thread.id}-${j}" class="explanation-link" data-answer-line="${j}" data-line-thread="${thread.id}">${esc(line.name||'Ver variante relacionada')}</button>`:'';
  }).join('');
@@ -346,7 +348,7 @@ function secondary(){
   return `<ol class="conversation">${threads.map(t=>{
    const a=t.answer,on=t.id===selectedThread?.id,sections=threadSections(t);
    const steps=sections.map((section,i)=>`<li id="section-${t.id}-${esc(section.id)}" class="step explanation-section" data-section-id="${esc(section.id)}" data-consult-ply="${section.target_ply||a.target_ply||0}"><span class="timeline-node" aria-hidden="true"></span><h3 id="section-title-${t.id}-${i}" class="explanation-title"><button type="button" class="section-position" data-consult-position="${section.target_ply||a.target_ply||0}">${esc(section.title)}</button></h3><div class="step-details explanation-copy">${section.paragraphs.map(paragraph=>`<p>${fmt(paragraph)}</p>`).join('')}</div><div class="section-variants">${sectionLines(t,i)}</div>${stepChat(t,i)}</li>`).join('');
-   const diagnostic=`<details class="explanation-source"><summary>Procedencia de la explicación</summary><p>${esc(a.source||'Plantilla local basada en la información disponible; no expone razonamiento interno de un modelo.')}${a.engine?' · '+esc(a.engine):''}${a.generated_at?' · '+esc(a.generated_at):''}</p><ul>${sections.map(s=>`<li>${esc(s.title)}: ${s.provenance?.paragraph_indices?.length||s.paragraphs.length} unidad(es) de origen${s.provenance?.intents?.length?' · '+esc(s.provenance.intents.join(', ')):''}.</li>`).join('')}</ul></details>`;
+   const diagnostic=`<details class="explanation-source"><summary>Sobre esta explicación</summary><p>${esc(a.limits||'El motor ayuda a comparar opciones; sus resultados no son una garantía de juego perfecto.')}</p><p>${esc(a.source||'Explicación basada en la información disponible.')}${a.engine?' · '+esc(a.engine):''}${a.generated_at?' · '+esc(a.generated_at):''}</p></details>`;
    const row=report?.rows.find(r=>r.ply===a.target_ply),followups=[];
    if(suggestionsEnabled&&row?.best?.san?.length){followups.push({label:'Ver la alternativa',question:`¿Qué alternativa era mejor en ${label(row.ply)}?`},{label:'Comparar con el motor',question:`Compara ${label(row.ply)} con la alternativa del motor.`});}
    const next=suggestionsEnabled?nextPending():null;
@@ -366,7 +368,7 @@ function renderSuggestion(){refreshGhost();}
 function jump(ply,view=state.view,track=true,filter=state.filter){if(track)remember();state={cursor:ply,view,filter,step:0,secondary:null,line:null,practice:null};returnLine=returnLearn=null;selected='';render();revealSelection();$('results').scrollTop=0;}
 /* Chat general: consulta sobre cualquier jugada; cada envío añade una respuesta nueva a la conversación principal. */
 async function ask(question){question=question.trim();if(!question||busy)return;const explicit=questionPly(question),selectedContext=explicit?{start:explicit,end:explicit}:clone(queryContext),hadObject=PromptSuggest.hasObject(question);recordGhostEvent('prompt_sent',{texto:question,tenia_contexto:!!selectedContext,tenia_objeto:hadObject,editado_tras_aceptar:!!acceptedPromptText&&editedAfterAcceptance});if(hadObject)specificPromptsSent++;acceptedPromptText=null;editedAfterAcceptance=false;ghostDismissed=false;currentGhost=null;clearTimeout(ghostTimer);if(useIntents(question)){await askTaskMock(question,selectedContext);return;}let added=null;
-   await action(async()=>{const currentState=state.secondary?clone(state.secondary.context):clone({...state,line:null,practice:null,secondary:null});const contextLabelForRequest=selectedContext?contextLabel(selectedContext):null;const learnTarget=learnPly(question,selectedContext),refPly=questionPly(question);const contextPly=refPly||learnTarget||contextTargetPly(selectedContext);const answer=await api('review/query',{question,context:contextLabelForRequest,ply:contextPly,step:state.step});await ensureReport();
+   await action(async()=>{const currentState=state.secondary?clone(state.secondary.context):clone({...state,line:null,practice:null,secondary:null});const contextLabelForRequest=selectedContext?contextLabel(selectedContext):null;const learnTarget=learnPly(question,selectedContext),refPly=questionPly(question);const contextPly=refPly||learnTarget||contextTargetPly(selectedContext);const answer=await api('review/query',{question,context:contextLabelForRequest,ply:contextPly,step:state.step});await ensureReport();await ensureTeaching(refPly||answer.target_ply);
     added={id:nextThread++,question,answer:prepareAnswer(answer),context:{...currentState,queryContext:clone(selectedContext)},ply:treePly(refPly||learnTarget||(selectedContext?threadPly(answer.target_ply,contextPly):answer.target_ply)),learn:learnTarget};threads.push(added);recordUsefulTurn(answer);if(new URLSearchParams(location.search).get('eyetrack')==='1')recordGhostEvent('assistant_response_shown',{thread_id:added.id});remember();
     state={cursor:refPly||learnTarget||(selectedContext?answer.target_ply:currentState.cursor),view:'chain',filter:state.filter,step:currentState.step||0,secondary:added,line:null,practice:null};returnLine=returnLearn=null;selected='';
     const target=refPly||learnTarget||answer.target_ply;if(target){consultMove(target);added.context.queryContext=clone(queryContext);}

@@ -32,6 +32,8 @@ def run():
         expect(page.locator('#composer-context')).to_contain_text('5. Ag5')
         expect(page.locator('#tree [data-ply="9"]')).to_have_attribute('aria-current','step')
         assert page.evaluate('currentPosition().fen===game.positions[8].fen')
+        expect(page.locator('#t-1 .explanation-title')).to_have_text(['Qué cambia en la posición','Mejor alternativa y por qué','Evaluación como referencia','Compruébalo en el tablero'])
+        expect(page.locator('#t-1 .explanation-copy').first).to_contain_text('imprecisión, no un error grave')
         expect(page.locator('#board [data-arrow="played-arrow"]')).to_have_count(1)
         expect(page.locator('#board [data-arrow="reply-arrow"]')).to_have_count(1)
         page.locator('#last').click()
