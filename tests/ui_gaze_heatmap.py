@@ -110,10 +110,10 @@ def run():
         expect(page.locator('#gaze-review-controls')).to_be_visible()
         expect(page.locator('#gh-png')).to_be_enabled(timeout=15000)
         assert page.evaluate('window.cameraStops') == 1
-        # Regresión: al abrir, calor Y recorrido numerado deben verse sin tocar nada.
-        expect(page.locator('#gh-layers')).to_have_value('both')
+        # Regresión: al abrir se ve el calor; recorrido/ambos son opcionales.
+        expect(page.locator('#gh-layers')).to_have_value('heat')
         expect(page.locator('.gh-heatmap')).to_be_visible()
-        expect(page.locator('.gh-scanpath')).to_be_visible()
+        expect(page.locator('.gh-scanpath')).to_be_hidden()
         assert page.evaluate("(()=>{const c=document.querySelector('.gh-heatmap');return c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0)})()")
         count = page.evaluate('window.__gazeLog.length')
         page.clock.run_for(1000)
