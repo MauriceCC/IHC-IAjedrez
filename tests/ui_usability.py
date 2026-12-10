@@ -112,6 +112,8 @@ def run():
 
         # Controlled goals with real mouse events and varied movement geometry.
         # These are TEST observations, never shipped as experimental results.
+        # Isolate these fit trials from the deliberately faster initial sample.
+        page.evaluate("IHCEvaluation.setDeviceProfile('test-fit-mouse-fixed-speed',true)")
         for trial in range(16):
             box = page.locator("#next").bounding_box()
             x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2

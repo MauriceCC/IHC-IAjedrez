@@ -1,5 +1,26 @@
 # Continuidad de IAjedrez para otros agentes
 
+## Línea temporal semántica de explicaciones
+
+La presentación vigente usa `static/explanation-core.js` y
+`static/explanation-timeline.css`: ya no divide párrafos por puntuación ni muestra
+«Paso N». `chat-intents.js` aporta contribuciones semánticas y evita repetir
+candidata/variante en preguntas compuestas. `review.js` conserva los IDs de
+formularios, añade Profundizar bajo demanda y ramas `details` de una sola profundidad.
+Las variantes indican su respuesta propietaria, no dependen del hilo seleccionado.
+
+Las conversaciones ahora sí se respaldan mediante `static/conversation-store.js`
+en `iajedrez:conversation:v2:<estudio>:<firma-PGN>`: preguntas, respuestas, relaciones,
+borradores y disclosures. Esto prevalece sobre las descripciones antiguas de
+conversaciones solo en memoria. Los datos incompatibles no se sobrescriben.
+`ReviewQuestion.step` admite índices no negativos sin el antiguo máximo 3;
+`Question.step` del laboratorio mantiene sus etapas internas intactas.
+
+Ver [documentación del rediseño](docs/REDISENO_EXPLICACIONES.md). Regresión nueva:
+`node --test tests/test_explanations.js`, `venv/bin/python tests/ui_timeline.py` y
+`venv/bin/python tests/ui_usability.py`. No se han cambiado los módulos productivos
+de mirada/Fitts/KLM ni los componentes del tablero/historial.
+
 ## Aprender integrado en Concatenar (1 dic. 2026)
 
 Se eliminaron las pestañas Concatenar/Aprender y los atajos 1–2: el panel derecho es solo Concatenar. El contenido de Aprender (temas por jugada, candidata del motor, «Ver en mi partida», «Practicar desde aquí» y enlace a Lichess) aparece como tarjeta `.learn-inline` dentro de la respuesta cuando la consulta pregunta qué pasó o qué se podía hacer en una jugada («¿Qué podría hacer en la jugada 16…?», «¿Qué pasó en la jugada 16?»). La detección está en `ChatIntents.learnRequest` (`static/chat-intents.js`); «jugada N» se interpreta como la de blancas salvo que se mencione negras/rival o `N…`. Sin número usa el chip de contexto.

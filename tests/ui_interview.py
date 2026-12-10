@@ -25,7 +25,9 @@ with sync_playwright() as p:
     page.locator('#question').fill('¿Qué ocurrió en 45.Cc7?')
     page.locator('#ask-form .send').click()
     expect(page.locator('#ask-form .send')).to_be_enabled(timeout=300000)
-    expect(page.locator('.conv-item.selected .secondary-box')).to_be_visible()
+    expect(page.locator('.conv-item.selected .explanation-body')).to_be_visible()
+    expect(page.locator('.conv-item.selected .step-ask-form').first).to_be_hidden()
+    page.locator('.conv-item.selected [data-deepen]').first.click()
     expect(page.locator('.conv-item.selected .step-ask-form').first).to_be_visible()
     expect(page.locator('#tree .query-link')).to_have_count(1)
 
@@ -44,4 +46,4 @@ with sync_playwright() as p:
     expect(page.locator('.conv-item .learn-inline').first).to_be_visible()
     assert not errors, errors
     browser.close()
-    print('PASS: interview responses appear as promptable steps; Aprender content opens from move questions.')
+    print('PASS: interview responses use semantic sections; queries and Aprender remain available.')

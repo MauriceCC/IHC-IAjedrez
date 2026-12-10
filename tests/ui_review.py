@@ -24,7 +24,7 @@ with sync_playwright() as p:
     page.locator('#question').fill('¿Era mate después de 19...Rd2+?')
     page.locator('#ask-form .send').click()
     expect(page.locator('#ask-form .send')).to_be_enabled(timeout=180000)
-    expect(page.locator('.conv-item.selected .secondary-box')).to_contain_text('no es jaque mate')
+    expect(page.locator('.conv-item.selected .explanation-body')).to_contain_text('no es jaque mate')
     expect(page.locator('.conv-item.selected .step')).not_to_have_count(0)
     expect(page.locator('.conv-item.selected .step-ask-form')).to_have_count(
         page.locator('.conv-item.selected .step').count()
@@ -35,7 +35,9 @@ with sync_playwright() as p:
     page.locator('#ask-form .send').click()
     expect(page.locator('#ask-form .send')).to_be_enabled(timeout=180000)
     expect(page.locator('.conv-item.selected .learn-inline')).to_contain_text('Seguridad del rey')
+    expect(page.locator('.conv-item.selected .step-ask-form').first).to_be_hidden()
+    page.locator('.conv-item.selected [data-deepen]').first.click()
     expect(page.locator('.conv-item.selected .step-ask-form').first).to_be_visible()
     assert not errors, errors
     browser.close()
-    print('PASS: Stockfish answer is divided into promptable steps; Learn content opens inline.')
+    print('PASS: Stockfish answer has semantic sections and on-demand queries; Learn remains inline.')

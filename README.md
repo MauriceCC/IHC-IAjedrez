@@ -1,5 +1,11 @@
 # IAjedrez
 
+**Panel de explicaciones actualizado:** respuestas en una línea temporal semántica,
+sin tarjetas por frase ni «Paso N». **Profundizar** abre una consulta contextual
+bajo demanda; las ramas se pueden contraer y se restauran junto con los borradores
+y conversaciones por estudio/PGN. Se conservan tablero, relaciones con jugadas y
+evaluación IHC. Consulta [diseño, arquitectura y principios de PromptChainer](docs/REDISENO_EXPLICACIONES.md).
+
 **Historial precargado:** las tres partidas incluyen informes reales de Stockfish guardados en `data/history/`. Al abrirlas, la tabla se carga directamente sin recalcular la partida, incluso después de reiniciar el servidor. Cada informe conserva su fecha, motor y parámetros. Los cambios de PGN o parámetros invalidan el informe correspondiente; probar candidatas nuevas sigue requiriendo el motor.
 
 **Tercer caso disponible (7 nov. 2026):** el historial del inicio incluye j017371–zhorzho11 y su conversación con Gemini. El estudio `/?game=gemini` verifica 34 decisiones blancas y dos decisiones negras con Stockfish, responde a las consultas sobre nivel, recomendaciones y notación, y ofrece práctica con recursos vinculados. Ver [síntesis y correcciones](static/conversacion-gemini.md). No requiere Ollama.

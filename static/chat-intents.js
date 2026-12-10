@@ -1,9 +1,9 @@
 'use strict';
 (function(root,factory){
- const api=factory();
+  const api=factory(typeof module==='object'&&module.exports?require('./explanation-core.js'):root.ExplanationCore);
  if(typeof module==='object'&&module.exports)module.exports=api;
  if(root)root.ChatIntents=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(){
+})(typeof globalThis!=='undefined'?globalThis:this,function(Explanation){
  const normalize=text=>String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
   .replace(/[¿?¡!.,;:()[\]{}"']/g,' ').replace(/\s+/g,' ').trim();
  const rules=[
@@ -48,7 +48,7 @@
   return candidates.find(row=>q.includes(normalize(row.label)))||null;
  }
  function compose(text,data={}){
-  const intents=detect(text),out={intents,paragraphs:[],highlightPlys:[],suggestion:null};
+   const intents=detect(text),out={intents,paragraphs:[],highlightPlys:[],suggestion:null,contributions:[],source:'Tutor local de alcance limitado: plantillas con evidencia disponible; no es un LLM en vivo.'};
   const explicit=findMove(text,data),selected=explicit||data.selectedRow||null,worst=data.worstRow;
   const move=row=>row?.label||row?.move||'esta jugada';
   const evaluation=row=>row?.evaluation||row?.eval||'no disponible';
@@ -58,9 +58,10 @@
   if(!intents.length){
    if(selected)out.paragraphs.push(`Identifiqué ${move(selected)}. ¿Quieres que revise la evaluación, la alternativa del motor o por qué cambia la posición?`);
    else out.paragraphs.push('No identifiqué qué aspecto de la partida preguntas. ¿Te refieres a una jugada concreta, a una alternativa o a la evaluación?');
-   return out;
+    return Explanation.attach(out);
   }
-  for(const id of intents){
+   for(const id of intents){
+    const first=out.paragraphs.length;
    if(id==='valor_piezas')out.paragraphs.push('Valor material orientativo: peón 1, caballo 3, alfil 3, torre 5 y dama 9. El rey no se valora en puntos porque su pérdida termina la partida.');
    else if(id==='donde_error'||id==='peor_error'){
     const list=id==='donde_error'?rows:(worst?[worst]:[]);
@@ -68,7 +69,7 @@
     else out.paragraphs.push('Todavía no hay análisis de motor disponible para ordenar los errores; no puedo señalar una jugada concreta sin esa evidencia.');
    }else if(id==='por_que_error'){
     if(!selected)out.paragraphs.push('¿Qué jugada quieres explicar? Indica su número (por ejemplo, 19. Tf3) o selecciónala con el chip de contexto.');
-    else {const candidate=best(selected),detail=selected.lossText?`la evaluación empeoró aproximadamente ${selected.lossText}`:`el análisis la clasifica como ${severity(selected)}`;out.paragraphs.push(`${move(selected)}: ${detail}${candidate?`. La candidata principal era ${candidate}${selected.bestEvaluation?` (evaluación ${selected.bestEvaluation})`:''}`:''}.`);if(selected.bestLine)out.paragraphs.push(`La continuación candidata era ${selected.bestLine}. Es una línea de búsqueda, no una secuencia forzada.`);}
+     else {const candidate=best(selected),detail=selected.lossText?`la evaluación empeoró aproximadamente ${selected.lossText}`:`el análisis la clasifica como ${severity(selected)}`;out.paragraphs.push(`${move(selected)}: ${detail}${candidate&&!intents.includes('alternativa')?`. La candidata principal era ${candidate}${selected.bestEvaluation?` (evaluación ${selected.bestEvaluation})`:''}`:''}.`);if(selected.bestLine&&!intents.includes('alternativa'))out.paragraphs.push(`La continuación candidata era ${selected.bestLine}. Es una línea de búsqueda, no una secuencia forzada.`);}
    }else if(id==='alternativa'){
     if(!selected)out.paragraphs.push('¿En qué jugada buscas una alternativa? Indica el número o selecciónala con el chip de contexto.');
     else {const candidate=best(selected);out.paragraphs.push(candidate?`En ${move(selected)}, la alternativa mejor puntuada fue ${candidate}${selected.bestEvaluation?` (${selected.bestEvaluation})`:''}.`:`No tengo una variante candidata guardada para ${move(selected)}.`);if(selected.bestLine)out.paragraphs.push(`Línea del motor: ${selected.bestLine}. La búsqueda es limitada; no demuestra que sea la única opción.`);}
@@ -82,12 +83,13 @@
    }else if(id==='que_mirar'){
     out.paragraphs.push('Antes de mover, comprueba jaques, capturas y amenazas de ambos lados; después revisa piezas indefensas, seguridad del rey y cambios de material.');
     if(selected)out.paragraphs.push(`En ${move(selected)} puedo contrastar la candidata del motor: ${best(selected)||'no hay candidata guardada'}.`);
-   }
+    }
+    out.contributions.push({intent:id,indices:Array.from({length:out.paragraphs.length-first},(_,i)=>first+i)});
   }
   out.highlightPlys=[...new Set(out.highlightPlys)];
   if(selected&&!out.suggestion)out.suggestion=`¿Quieres ver la línea de ${move(selected)}?`;
   else if(data.selectedMove&&!out.suggestion)out.suggestion=`¿Cómo aplico eso a ${data.selectedMove}?`;
-  return out;
+   return Explanation.attach(out);
  }
  return {normalize,detect,compose,findMove,learnRequest,moveReference};
 });

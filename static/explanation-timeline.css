@@ -1,0 +1,33 @@
+/* Scoped to explanations: no board, history, composer or evaluation-panel changes. */
+.explanation-body{padding:8px 0 4px;min-width:0}
+.explanation-timeline{list-style:none;margin:0;padding:0 0 0 17px}
+.explanation-timeline>.explanation-section{position:relative;margin:0;padding:0 0 25px 21px;border-left:1px solid #c3d2e5;min-width:0}
+.explanation-timeline>.explanation-section:last-child{padding-bottom:4px;border-color:transparent}
+.timeline-node{position:absolute;left:-4.5px;top:7px;width:8px;height:8px;background:var(--blue,#216bdc);border-radius:50%;box-shadow:0 0 0 4px #fff}
+.explanation-section .explanation-title{margin:0 0 7px;font-size:14px;line-height:1.45;color:var(--ink,#23354c);font-weight:750}
+.explanation-section>.step-details{border:0;box-shadow:none;background:none;margin:0;padding:0;border-radius:0}
+.explanation-copy p,.branch-answer p{font-size:13px;line-height:1.7;color:var(--ink,#33475e);margin:0 0 8px;overflow-wrap:anywhere}
+.explanation-copy p:last-child{margin-bottom:3px}
+.explanation-section .section-variants{display:flex;gap:6px 14px;flex-wrap:wrap;margin:5px 0}
+.explanation-body .explanation-link{appearance:none;display:inline-block;border:0;background:none;border-radius:3px;color:var(--blue-dark,#1753a5);font-family:inherit;font-size:12px;font-weight:600;line-height:1.6;padding:3px 0;cursor:pointer;text-align:left;text-decoration:underline;text-decoration-color:#b7ccec;text-underline-offset:3px}
+.explanation-link:hover{color:#123f7c;text-decoration-color:currentColor}
+.explanation-link:focus-visible,.explanation-branch>summary:focus-visible,.explanation-source>summary:focus-visible{outline:2px solid var(--blue,#216bdc);outline-offset:3px}
+.deepen{margin-top:4px}.deepen::after{content:' +';font-weight:400}.deepen[aria-expanded=true]::after{content:' −'}
+.section-query{padding:2px 0 8px}.section-query[hidden]{display:none!important}
+.explanation-section .step-ask-form{margin:7px 0 0}.explanation-section .step-ask-input{font-size:13px}
+.explanation-section .question-suggestions{margin:7px 0 0;gap:6px;display:flex;flex-wrap:wrap}
+.explanation-section .question-suggestions button{background:none;border:0;border-radius:0;padding:2px 0;margin-right:10px;color:var(--muted,#52657c);text-decoration:underline;text-underline-offset:3px}
+.explanation-section>.explanation-branches{display:block;margin:10px 0 0 3px;padding:0 0 0 14px;border:0;border-left:1px solid #d7e2ef;max-height:none;overflow:visible}
+.explanation-branch{border:0;background:none;border-radius:0;margin:0 0 10px;padding:0;min-width:0}
+.explanation-branch>summary{font-size:12.5px;color:var(--blue-dark,#1753a5);font-weight:600;cursor:pointer;padding:3px 0;overflow-wrap:anywhere}
+.branch-answer{padding:6px 0 0 3px}.branch-answer h4{font-size:12.5px;margin:8px 0 4px}.branch-answer .explanation-link{margin-right:12px}
+.explanation-source{border:0;border-radius:0;background:none;padding:0;margin:14px 0 5px 38px;color:var(--muted,#52657c);font-size:11.5px}
+.explanation-source>summary{cursor:pointer}.explanation-source p{line-height:1.6}.explanation-source ul{padding-left:18px}
+.branch-answer .branch-source{margin:8px 0 0}
+.explanation-body .learn-inline{border:0;border-top:1px solid #e0e7f0;border-radius:0;background:none;box-shadow:none;padding:14px 0 0;margin:18px 0 4px 38px}
+.explanation-body .learn-inline .lesson-actions{display:flex;flex-wrap:wrap;gap:7px}
+.conv-item:has(.explanation-body){border:0;background:none;box-shadow:none;margin-bottom:18px}
+.conv-item:has(.explanation-body)>.chat-msg.user{margin-bottom:16px}
+.explanation-section.flash>.step-details{box-shadow:none}
+@media(max-width:660px){.explanation-timeline{padding-left:7px}.explanation-timeline>.explanation-section{padding-left:16px;padding-bottom:22px}.explanation-source,.explanation-body .learn-inline{margin-left:24px}.explanation-copy p,.branch-answer p{font-size:13px}.explanation-section .step-ask-form{flex-wrap:wrap}.explanation-section .step-input-wrap{flex-basis:100%}.explanation-section>.explanation-branches{padding-left:9px;margin-left:0}}
+html.hc .timeline-node{background:#003c9c}html.hc .explanation-copy p,html.hc .branch-answer p{color:#0b1626}html.hc .explanation-timeline>.explanation-section{border-left-color:#536b87}
