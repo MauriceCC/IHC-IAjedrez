@@ -1,5 +1,7 @@
 """Real MediaRecorder + Canvas display-stream mock; no camera/screen permission."""
 from pathlib import Path
+import os
+import tempfile
 import base64
 import csv
 import shutil
@@ -11,6 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from app import app
 from fastapi.testclient import TestClient
+OUT = Path(os.getenv('IAJEDREZ_TEST_OUT', Path(tempfile.gettempdir()) / 'iajedrez-tests'))
+OUT.mkdir(parents=True, exist_ok=True)
 
 MOCK = """(()=>{
 window.captureCalls=[];
@@ -111,6 +115,9 @@ def run():
         page.wait_for_timeout(300)
         page.locator('#sr-play').click()
         assert page.evaluate('document.querySelector("#session-replay video").currentTime')>0
+        # Regresión: calor acumulado y recorrido numerado activos por defecto.
+        expect(page.locator('[data-layer="cumulative"]')).to_be_checked()
+        expect(page.locator('[data-layer="scanpath"]')).to_be_checked()
         page.locator('[data-layer="dynamic"]').check()
         page.locator('[data-layer="cumulative"]').check()
         page.locator('[data-layer="scanpath"]').check()
@@ -123,7 +130,7 @@ def run():
             data=Path(event.value.path()).read_bytes()
             assert len(data)>1000,(button,len(data))
             assert data[:4]==b'\x1aE\xdf\xa3'  # WebM EBML
-            Path('/tmp/opencode/'+button+'.webm').write_bytes(data)
+            (OUT/(button+'.webm')).write_bytes(data)
             # Decode the exported file, not just its header. Overlays must
             # actually be present in the decoded pixels.
             result=page.evaluate("""async encoded=>{

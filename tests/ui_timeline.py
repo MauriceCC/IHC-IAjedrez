@@ -1,5 +1,7 @@
 """Real page/API integration, no Stockfish or running HTTP server required."""
 from pathlib import Path
+import os
+import tempfile
 from urllib.parse import urlsplit
 import shutil
 import sys
@@ -8,6 +10,8 @@ from playwright.sync_api import sync_playwright, expect
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from fastapi.testclient import TestClient
+OUT = Path(os.getenv('IAJEDREZ_TEST_OUT', Path(tempfile.gettempdir()) / 'iajedrez-tests'))
+OUT.mkdir(parents=True, exist_ok=True)
 from app import app, ReviewQuestion
 
 
@@ -98,13 +102,13 @@ def run():
         for index in (0, 1):
             if page.locator(f'#deepen-2-{index}').get_attribute('aria-expanded') == 'true':
                 page.locator(f'#deepen-2-{index}').click()
-        page.screenshot(path='/tmp/opencode/iajedrez-timeline-desktop.png')
+        page.screenshot(path=str(OUT/'iajedrez-timeline-desktop.png'))
 
         page.set_viewport_size({'width': 390, 'height': 844})
         page.locator('[data-panel="right-panel"]').click()
         expect(page.locator('#deepen-2-0')).to_be_visible()
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
-        screenshot = Path('/tmp/opencode/iajedrez-timeline-mobile.png')
+        screenshot = (OUT/'iajedrez-timeline-mobile.png')
         page.screenshot(path=str(screenshot))
 
         # Study-specific persistence must not leak into another game.

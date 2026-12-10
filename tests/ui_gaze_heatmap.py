@@ -1,5 +1,7 @@
 """Final gaze heatmap on the real UI; WebGazer camera predictions simulated."""
 from pathlib import Path
+import os
+import tempfile
 import csv
 import json
 import shutil
@@ -13,6 +15,8 @@ sys.path.insert(0, str(ROOT))
 from app import app
 from fastapi.testclient import TestClient
 from ui_eyetrack import MOCK
+OUT = Path(os.getenv('IAJEDREZ_TEST_OUT', Path(tempfile.gettempdir()) / 'iajedrez-tests'))
+OUT.mkdir(parents=True, exist_ok=True)
 
 EXTRA = """
 const setListener=webgazer.setGazeListener;
@@ -106,6 +110,11 @@ def run():
         expect(page.locator('#gaze-review-controls')).to_be_visible()
         expect(page.locator('#gh-png')).to_be_enabled(timeout=15000)
         assert page.evaluate('window.cameraStops') == 1
+        # Regresión: al abrir, calor Y recorrido numerado deben verse sin tocar nada.
+        expect(page.locator('#gh-layers')).to_have_value('both')
+        expect(page.locator('.gh-heatmap')).to_be_visible()
+        expect(page.locator('.gh-scanpath')).to_be_visible()
+        assert page.evaluate("(()=>{const c=document.querySelector('.gh-heatmap');return c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0)})()")
         count = page.evaluate('window.__gazeLog.length')
         page.clock.run_for(1000)
         assert page.evaluate('window.__gazeLog.length') == count
@@ -121,14 +130,15 @@ def run():
             page.locator('#gh-png').click()
         png = Path(event.value.path()).read_bytes()
         assert png[:8] == b'\x89PNG\r\n\x1a\n'
-        assert struct.unpack('>II',png[16:24]) == (1440,1100)
-        Path('/tmp/opencode/iajedrez-final-gaze.png').write_bytes(png)
+        width, height = struct.unpack('>II',png[16:24])
+        assert width == 1440 and height >= 1100  # vista 1000 px + pie de leyendas
+        (OUT/'iajedrez-final-gaze.png').write_bytes(png)
         scrolled_id = page.evaluate("IHCEvaluation.session.gaze_views.views.find(v=>v.scroll.containers.some(c=>c.selector==='#results'&&c.top>=180)).id")
         page.locator('#gh-view').select_option(scrolled_id)
         expect(page.locator('#gh-png')).to_be_enabled()
         with page.expect_download(timeout=20000) as event:
             page.locator('#gh-png').click()
-        Path('/tmp/opencode/iajedrez-scrolled-gaze.png').write_bytes(Path(event.value.path()).read_bytes())
+        (OUT/'iajedrez-scrolled-gaze.png').write_bytes(Path(event.value.path()).read_bytes())
         page.locator('#gh-layers').select_option('scan')
         expect(page.locator('.gh-heatmap')).to_be_hidden()
         expect(page.locator('.gh-scanpath')).to_be_visible()
@@ -136,7 +146,7 @@ def run():
         assert page.evaluate("document.querySelector('.gh-scanpath').getContext('2d').getImageData(0,0,1440,1000).data.some((v,i)=>i%4===3&&v>0)")
         with page.expect_download(timeout=20000) as event:
             page.locator('#gh-png').click()
-        Path('/tmp/opencode/iajedrez-scanpath.png').write_bytes(Path(event.value.path()).read_bytes())
+        (OUT/'iajedrez-scanpath.png').write_bytes(Path(event.value.path()).read_bytes())
         with page.expect_download() as event:
             page.locator('#gh-fixations-csv').click()
         with Path(event.value.path()).open(encoding='utf-8-sig') as handle:
@@ -147,7 +157,7 @@ def run():
         expect(page.locator('.gh-heatmap')).to_be_visible()
         with page.expect_download(timeout=20000) as event:
             page.locator('#gh-png').click()
-        Path('/tmp/opencode/iajedrez-heatmap-scanpath.png').write_bytes(Path(event.value.path()).read_bytes())
+        (OUT/'iajedrez-heatmap-scanpath.png').write_bytes(Path(event.value.path()).read_bytes())
         with page.expect_download() as event:
             page.locator('#gh-csv').click()
         with Path(event.value.path()).open(encoding='utf-8-sig') as handle:
