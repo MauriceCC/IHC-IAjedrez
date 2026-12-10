@@ -20,7 +20,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/?game=entrevista')
     expect(page.locator('#board .square')).to_have_count(64)
     expect(page.locator('[data-view]')).to_have_count(0)
-    expect(page.locator('#results')).to_be_empty()
+    expect(page.locator('.initial-overview')).to_be_visible()
 
     page.locator('#question').fill('¿Qué ocurrió en 45.Cc7?')
     page.locator('#ask-form .send').click()

@@ -28,7 +28,7 @@ let state={cursor:0,view:'chain',filter:'all',step:0,secondary:null,line:null,pr
 let returnLine=null,returnLearn=null;
 let queryContext=null,contextAnchor=null,ghostTimer=null,ghostActivityAt=Date.now(),currentGhost=null,ghostDismissed=false,composing=false,acceptedPromptText=null,editedAfterAcceptance=false,specificPromptsSent=0,nextGhostSuggestion=null,turnsSinceUseful=0;
 let conversationStore=null,conversationErrorShown=false;
-function saveConversation(){conversationStore?.save({threads,stepChats,nextThread,nextStepChat,cursor:state.cursor,selected_id:state.secondary?.id||null,queryContext});}
+function saveConversation(){conversationStore?.save({threads,stepChats,nextThread,nextStepChat,cursor:state.cursor,explaining:state.explaining||null,selected_id:state.secondary?.id||null,queryContext});}
 function restoreConversation(){
  try{
   const key=`iajedrez:conversation:v2:${studyId}:${ExplanationCore.signature(game.pgn)}`;
@@ -38,7 +38,7 @@ function restoreConversation(){
   nextThread=Math.max(1,...threads.map(t=>t.id+1));nextStepChat=Math.max(1,...stepChats.map(c=>c.id+1));
   queryContext=stored.queryContext||null;contextAnchor=queryContext?.start??null;
    state={...state,cursor:Math.max(0,Math.min(game.moves.length,stored.cursor||0)),secondary:threads.find(t=>t.id===stored.selected_id)||threads.at(-1)||null};
-   if(state.secondary?.answer.target_ply&&state.cursor===state.secondary.answer.target_ply-1)consultMove(state.secondary.answer.target_ply);
+   const explaining=stored.explaining||(queryContext?.start===queryContext?.end?queryContext?.start:0);if(Number.isInteger(explaining)&&explaining>0&&explaining<=game.moves.length&&state.cursor===explaining-1)state.explaining=explaining;
  }catch{notice('La conversación continúa en memoria: almacenamiento local no disponible.',true);}
 }
 function sectionUI(thread,index){const section=threadSections(thread)[index];thread.sectionUI=Object.assign(Object.create(null),thread.sectionUI||{});return thread.sectionUI[section.id]??={open:false,draft:'',branches:{}};}
@@ -229,7 +229,8 @@ async function askTaskMock(question,selectedContext=queryContext){
   const learnTarget=learnPly(question,selectedContext),refPly=questionPly(question);
   const data=refPly||(learnTarget&&!selectedContext)?intentData(null,refPly||learnTarget):intentData(selectedContext);
   const composed=ChatIntents.compose(question,data);
-  const targetPly=refPly||learnTarget||(selectedContext?contextTargetPly(selectedContext):0)||ChatIntents.findMove(question,data)?.ply||(composed.highlightPlys.length===1?composed.highlightPlys[0]:0);
+   const ranking=composed.intents.some(i=>['peor_error','donde_error'].includes(i));
+   const targetPly=refPly||learnTarget||(composed.highlightPlys.length===1?composed.highlightPlys[0]:0)||(!ranking&&selectedContext?contextTargetPly(selectedContext):0)||ChatIntents.findMove(question,data)?.ply||0;
    if(targetPly)await ensureTeaching(targetPly);
    const answer=prepareAnswer({...composed,question,target_ply:targetPly});
   const context=clone({...state,line:null,practice:null,secondary:null});
@@ -264,9 +265,10 @@ function renderBoard(){if(!game)return;const pos=currentPosition(),practice=stat
   $('current-move').textContent=practice?(practice.moves.length?label(practice.base+practice.moves.length,practice.sans.at(-1)):'Antes de '+label(practice.base+1)):line?(line.offset?label(line.base+line.offset,line.sans.at(-1)):'Antes de la variante'):state.explaining?'Antes de '+label(state.explaining):label(state.cursor);
   const moveRow=!practice&&!line&&report?.rows.find(r=>r.ply===focusPly());
   $('move-subtitle').innerHTML=practice?'Práctica · variante propia':line?`Variante · ${line.offset}/${line.moves.length}`:moveRow?`${severityBadge(moveRow,true)} · <span title="Evaluación de la posición después de la jugada, desde blancas">${esc(score(moveRow.played))}</span>${moveRow.loss_cp!==null&&moveRow.loss_cp>=50?` · pérdida estimada: ${(moveRow.loss_cp/100).toFixed(2)} peones`:''}`:esc(state.cursor%2===0&&state.cursor?'Jugada de negras':'Partida de '+game.headers.White);
+  $('move-subtitle').title=$('move-subtitle').textContent;
  $('side-to-move').textContent=(pos.checkmate?'Jaque mate':`Turno: ${pos.turn}${pos.check?' · jaque':''}`);
  $('board').setAttribute('aria-label','Tablero: '+$('current-move').textContent);
-  const hint=$('board-mode-hint');hint.classList.remove('warn');hint.hidden=!practice&&!line&&!state.explaining;hint.textContent=practice?'Selecciona una pieza y un destino legal.':line?'Recorre la variante con ‹ ›. Esc vuelve a la partida.':state.explaining?'Antes de la jugada · naranja: jugada real · verde discontinua: alternativa (si coincide, se muestra una sola flecha).':'';
+  const hint=$('board-mode-hint');hint.classList.remove('warn');hint.hidden=!practice&&!line&&!state.explaining;hint.textContent=practice?'Selecciona una pieza y un destino legal.':line?'Recorre la variante con ‹ ›. Esc vuelve a la partida.':state.explaining?'Naranja: real · Verde discontinua: alternativa':'';hint.title='Las flechas parten de la posición anterior a la jugada. Si la jugada real coincide con la candidata, se muestra una sola flecha.';
  document.querySelector('.sample-tag').textContent=practice||line?'Exploración: la partida original se conserva.':`Resultado PGN: ${game.headers.Result} · ${isInterview?'negras ganan por tiempo':'motivo no especificado'}`;
 }
 function revealSelection(){const scroller=document.querySelector('.tree-scroll'),entry=$('tree').querySelector('.tree-entry.selected');if(!entry)return;const rect=entry.getBoundingClientRect(),area=scroller.getBoundingClientRect();if(rect.top<area.top||rect.bottom>area.bottom)scroller.scrollTop+=rect.top-area.top-12;}
@@ -360,8 +362,18 @@ function secondary(){
 }
 const inChain=()=>state.view==='chain'&&!state.practice&&!state.line&&!!threads.length;
 function learning(){const p=state.practice,result=p.result;return contextBar()+`<div class="lesson-hero"><span class="eyebrow">Práctica · antes de ${esc(label(p.base+1))}</span><h3>Prueba una alternativa</h3><p>1. Pulsa una pieza blanca. 2. Pulsa un destino marcado. La partida original no cambia.</p></div>${p.promotion?`<div class="lesson-prompt">Elige la promoción:<div class="lesson-actions">${p.promotion.map(m=>button(({q:'Dama',r:'Torre',b:'Alfil',n:'Caballo'})[m.at(-1)],`data-promotion="${m}"`)).join('')}</div></div>`:''}${result?`<div class="lesson-status ${result.priority<50?'success':'warning'}"><strong>${esc(es(result.san))}: ${esc(result.kind)}</strong><p>${esc(score(result.played))} frente a ${esc(score(result.best))} con ${esc(es(result.best.san[0]))}. Diferencia estimada: ${esc(loss(result))}.</p><p>Calculado por ${esc(result.engine)} · profundidades ${result.best.depth}/${result.played.depth}. ${p.moves.length>1?'El tablero muestra también la respuesta del rival.':''}</p></div>`:`<div class="lesson-status">${esc(selected?'Pieza seleccionada en '+selected+'. Elige un destino.':'Tu turno: blancas. Explora una candidata antes de pedir una pista.')}</div>`}<div class="lesson-actions">${button('Mostrar candidata del motor','data-hint')}${button('Probar otra jugada','data-retry')}${result&&result.played.pv.length>1&&p.moves.length===1?button('Ver respuesta del rival','data-reply'):''}${button('Salir de la práctica','data-exit-learn')}</div>${p.hint?`<p class="lesson-prompt">Candidata de Stockfish: <strong>${esc(es(report.rows.find(r=>r.ply===p.base+1).best.san[0]))}</strong>. Comprueba también la respuesta del rival.</p>`:''}<p class="table-foot">Movimientos legales validados en el servidor. El motor evalúa tu candidata; una búsqueda limitada no garantiza el juego perfecto.</p>`;}
+function initialOverview(){
+ const coverage=sideCoverage(userColor),rows=sideRows(userColor),grave=rows.filter(r=>severityOf(r)==='grave').sort((a,b)=>a.ply-b.ply),name=game.headers[userColor==='w'?'White':'Black'];
+ const result={'1-0':'Victoria de blancas','0-1':'Victoria de negras','1/2-1/2':'Tablas'}[game.headers.Result]||'Resultado no registrado';
+ const candidates=[...grave,...rows.filter(r=>severityOf(r)&&severityOf(r)!=='grave').sort((a,b)=>b.priority-a.priority)].slice(0,3);
+ const questions=candidates.map(r=>`¿Por qué ${label(r.ply)} fue ${severityOf(r)==='grave'?'un error grave':severityOf(r)==='error'?'un error':'una imprecisión'}?`);
+ if(questions.length<3)questions.push('¿Qué conviene mirar primero al analizar una posición?');
+ if(questions.length<3&&candidates[0])questions.push(`¿Qué alternativa era mejor en ${label(candidates[0].ply)}?`);
+ if(questions.length<2)questions.push('¿Cuánto valen las piezas?');
+ return `<section class="initial-overview" aria-label="Resumen inicial de la partida"><h3>Tu partida ya está cargada</h3><p>${esc(game.headers.White)} — ${esc(game.headers.Black)}<br><strong>${esc(result)} · ${esc(game.headers.Result)}</strong></p><p>${userConfirmed?`Estás revisando a ${esc(name)} (${userColor==='w'?'blancas':'negras'}).`:'Confirma tu bando en el panel del tablero. Este resumen muestra blancas provisionalmente.'}</p><p>${coverage.analysed?`${grave.length} errores graves ${coverage.analysed===coverage.total?'en este bando':`entre las ${coverage.analysed} jugadas analizadas`}${grave.length?`: ${grave.map(r=>esc(label(r.ply))).join(', ')}`:'.'}`:'Este bando todavía no tiene análisis. Completa su análisis desde el panel del tablero para localizar sus errores.'}</p>${suggestionsEnabled?`<h4>¿Por dónde quieres empezar?</h4><div class="question-suggestions">${questions.slice(0,3).map(q=>button(esc(q),`data-question="${esc(q)}"`)).join('')}</div>`:''}<p class="hint">Puedes escribir tu propia pregunta. Tus consultas aparecerán como hilos bajo su jugada.</p></section>`;
+}
 function renderResult(){$('result-title').textContent=state.practice?'Práctica':'Concatenar';
-  let html=state.practice?learning():threads.length?secondary():'';
+  let html=state.practice?learning():threads.length?secondary():initialOverview();
   if(state.line?.illustrated)html='<p class="table-foot">Azul: movimiento mostrado. Naranja discontinua: siguiente movimiento de la variante calculada. Usa las flechas para recorrerla.</p>'+html;
    $('results').innerHTML=html;renderProgress();renderQueryContext();renderSuggestion();document.querySelector('.send').classList.toggle('ready',!!$('question').value.trim());saveConversation();}
 function render(){if(!game)return;renderBoard();renderMode();renderTree();renderResult();controls();}
@@ -381,7 +393,7 @@ function square(sq){if(busy||!state.practice)return;const p=state.practice;if(p.
  const moves=selected?pos.legal.filter(m=>m.startsWith(selected+sq)):[];
  if(moves.length===1){action(()=>practiceMove(moves[0]));return;}if(moves.length>1){p.promotion=moves;renderResult();return;}
  const piece=pos.pieces[sq];if(piece&&(piece===piece.toUpperCase())===(pos.turn==='blancas')){selected=sq;p.promotion=null;renderBoard();renderResult();}else boardWarning('Esa casilla no es válida: elige una pieza blanca y luego un destino marcado.');}
-async function openLine(line){if(!line.moves.length)return;remember();if(state.line&&returnLine)state=returnLine;const previous=clone(state);consultMove(Math.min(game.moves.length,line.base+1));returnLine=previous;state.line={...clone(line),illustrated:true,offset:0,focus:Math.min(game.moves.length,line.base+1),position:game.positions[line.base],sans:[]};render();$('results').scrollTop=0;}
+async function openLine(line){if(!line.moves.length)return;remember();if(state.line&&returnLine)state=returnLine;const previous={...clone(state),queryContext:clone(queryContext)};consultMove(Math.min(game.moves.length,line.base+1));returnLine=previous;state.line={...clone(line),illustrated:true,offset:0,focus:Math.min(game.moves.length,line.base+1),position:game.positions[line.base],sans:[]};render();$('results').scrollTop=0;}
 /* Reinicia la conversación y el progreso de revisión (Mayús + Supr, con confirmación). Conserva la jugada mostrada. */
 function resetConversation(){
  if(busy||!game)return;
@@ -393,7 +405,7 @@ function resetConversation(){
  returnLine=returnLearn=null;selected='';$('question').value='';resetGhostIdle();recordGhostEvent('conversation_reset',{});
  render();$('results').scrollTop=0;$('question').focus();
 }
-function restoreLine(){if(returnLine){state=returnLine;returnLine=null;render();}}
+function restoreLine(){if(returnLine){state=returnLine;queryContext=clone(state.queryContext||null);contextAnchor=queryContext?.start??null;returnLine=null;render();}}
 function bind(){
   for(const [id,end] of [['first',false],['last',true]])$(id).onclick=()=>{if(!busy&&game){const ply=end?game.moves.length:0;selectQueryContext(ply);jump(ply,state.view,false);}};
 

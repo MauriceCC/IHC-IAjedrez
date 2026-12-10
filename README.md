@@ -97,6 +97,12 @@ La descripción suministrada de los artículos orienta la interacción; no equiv
 
 ### Evaluación integrada: Fitts, KLM y KLM-Fitts
 
+**Mejoras de revisión:** las consultas sincronizan tablero previo a la jugada,
+contexto y árbol, con flechas y variantes paso a paso. Hay explicaciones conceptuales,
+ampliaciones sin repetir, revisados explícitos, selección de bando y resumen inicial.
+Consulta [cambios, análisis del rival y pruebas](docs/MEJORAS_UX.md). Reinicia el
+servidor y recarga con Ctrl+Shift+R después de actualizar.
+
 **Grabación opcional y reproducción:** añade `&record=1` a la URL de evaluación
 con `eyetrack=1`. Después de calibrar se solicita consentimiento para compartir
 esta pestaña, sin audio ni webcam. Al finalizar aparece el reproductor con capas

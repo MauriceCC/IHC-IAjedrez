@@ -14,10 +14,11 @@ def move_fact(board, uci):
     san = review.spanish(board.san(move))
     origin, target = chess.square_name(move.from_square), chess.square_name(move.to_square)
     if board.is_castling(move):
-        detail = 'pone el rey a resguardo mediante el enroque y conecta la torre con el juego'
+        detail = 'mueve el rey y la torre mediante el enroque'
     elif board.is_capture(move):
         captured = board.piece_at(move.to_square)
-        detail = f'captura {"un peón al paso" if board.is_en_passant(move) else "la pieza de " + target} con tu {PIECES[piece.piece_type]}'
+        victim = 'un peón al paso' if board.is_en_passant(move) else f'{"la" if captured.piece_type in (chess.QUEEN,chess.ROOK) else "el"} {PIECES[captured.piece_type]} de {target}'
+        detail = f'captura {victim} con tu {PIECES[piece.piece_type]}'
     elif piece.piece_type == chess.PAWN and target in ('d4','e4','d5','e5'):
         detail = f'ocupa {target} con un peón y disputa el centro'
     else:

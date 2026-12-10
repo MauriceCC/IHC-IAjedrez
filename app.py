@@ -242,7 +242,8 @@ def review_game(game: str = 'mauricio'):
 
 @app.post("/api/review/analyze")
 def review_analyze(game: str = 'mauricio'):
-    return loaded_review_report(game)[1]
+    loaded=review_module(game).load_game()
+    return merge_side_rows(game,loaded,review_call(review_module(game).analyze_game))
 
 
 @app.post('/api/review/side')
@@ -281,7 +282,8 @@ def review_query(data: ReviewQuestion, game: str = 'mauricio'):
     if data.ply > len(module.load_game()['moves']):
         raise HTTPException(422, 'La posición no pertenece a la partida.')
     question = data.question
-    if data.ply and data.ply%2==0:
+    final_question=data.ply==len(module.load_game()['moves']) and any(word in question.lower() for word in ('mate','final','termin','tiempo'))
+    if data.ply and data.ply%2==0 and not final_question:
         import review_teaching
         loaded,report=loaded_review_report(game)
         row=next((r for r in report['rows'] if r['ply']==data.ply),None)

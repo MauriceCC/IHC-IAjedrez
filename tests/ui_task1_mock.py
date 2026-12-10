@@ -15,7 +15,8 @@ with sync_playwright() as p:
     page.goto(BASE_URL + '/?game=mauricio&mock=task1')
     expect(page.locator('#board .square')).to_have_count(64)
     expect(page.locator('[data-view]')).to_have_count(0)
-    expect(page.locator('#results')).to_be_empty()
+    expect(page.locator('.initial-overview')).to_be_visible()
+    expect(page.locator('.conv-item')).to_have_count(0)
     expect(page.locator('.step, .step-ask-form, .evaluation-table')).to_have_count(0)
     page.locator('body').click(position={'x': 5, 'y': 5})
     page.keyboard.press('/')
@@ -80,7 +81,9 @@ with sync_playwright() as p:
     step_form = page.locator('.conv-item.selected .step-ask-form').first
     step_form.locator('input').fill('¿Qué valor tiene cada pieza?')
     step_form.locator('button[type="submit"]').click()
-    expect(page.locator('.conv-item.selected .step-chat')).to_contain_text('peón 1, caballo 3, alfil 3, torre 5 y dama 9')
+    expect(page.locator('.conv-item.selected .step-chat .explanation-branch')).to_be_visible()
+    assert page.evaluate('stepChats.at(-1).answer.novelty_checked')
+    assert 'peón 1, caballo 3, alfil 3, torre 5 y dama 9' not in page.locator('.conv-item.selected .step-chat').inner_text()
 
     linked_before = page.locator('#tree .query-link').count()
     page.locator('#composer-context').click()

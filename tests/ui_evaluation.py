@@ -16,12 +16,13 @@ with sync_playwright() as p:
         expect(page.locator('#board .square')).to_have_count(64)
         expect(page.locator('[data-view]')).to_have_count(0)
         expect(page.locator('[data-view="evaluate"]')).to_have_count(0)
-        expect(page.locator('#results')).to_be_empty()
+        expect(page.locator('.initial-overview')).to_be_visible()
+        expect(page.locator('.conv-item')).to_have_count(0)
         expect(page.locator('.step, .step-ask-form, .evaluation-table')).to_have_count(0)
         expect(page.locator('#progress-action, #crumbs')).to_have_count(0)
 
         page.keyboard.press('2')
-        expect(page.locator('#results')).to_be_empty()
+        expect(page.locator('.initial-overview')).to_be_visible()
     assert not errors, errors
     browser.close()
-    print('PASS: initial Concatenar is empty and there are no view tabs.')
+    print('PASS: initial summary is visible, no automatic queries and no view tabs.')

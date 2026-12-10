@@ -37,7 +37,8 @@ def run():
         page.route('**/*', route)
         page.goto('http://localhost:8765/?game=entrevista&suggestions=0')
         expect(page.locator('#next')).to_be_enabled()
-        expect(page.locator('#results')).to_be_empty()
+        expect(page.locator('.initial-overview')).to_be_visible()
+        expect(page.locator('.conv-item')).to_have_count(0)
         expect(page.locator('#board .square')).to_have_count(64)
         board = page.locator('#board').bounding_box()
 
@@ -52,9 +53,9 @@ def run():
         expect(page.locator('.step-main, .secondary-box')).to_have_count(0)
 
         ask('¿Por qué 16. e4 fue un error y qué alternativa era mejor?')
-        expect(page.locator('#t-2 .explanation-section')).to_have_count(3)
-        expect(page.locator('#t-2 .explanation-title')).to_have_text(['Evaluación de la jugada', 'Mejor alternativa', 'Posible continuación'])
-        assert sum('Línea del motor:' in text for text in page.locator('#t-2 .explanation-copy').all_text_contents()) == 1
+        expect(page.locator('#t-2 .explanation-section')).to_have_count(4)
+        expect(page.locator('#t-2 .explanation-title')).to_have_text(['Qué cambia en la posición','Mejor alternativa y por qué','Evaluación como referencia','Compruébalo en el tablero'])
+        expect(page.locator('#t-2 [data-answer-line]')).to_have_count(2)
         after = page.locator('#board').bounding_box()
         assert abs(after['width'] - board['width']) < 1 and abs(after['height'] - board['height']) < 1, (board, after)
         ids = page.locator('#t-2 [id]').evaluate_all('(els)=>els.map(e=>e.id)')
@@ -74,7 +75,7 @@ def run():
         expect(page.locator('#branch-1')).to_be_visible()
         assert page.evaluate('stepChats[0].answer.target_ply') == 31
         assert page.evaluate('stepChats[0].threadId') == 2
-        assert page.evaluate('stepChats[0].sectionId') == 'evaluation'
+        assert page.evaluate('stepChats[0].sectionId') == 'consequences'
         expect(page.locator('#branch-1')).to_have_attribute('open', '')
         page.locator('#branch-1 > summary').click()
         expect(page.locator('#branch-1')).not_to_have_attribute('open', '')
@@ -84,7 +85,7 @@ def run():
         expect(page.locator('#step-ask-2-0')).to_have_value('')
 
         page.reload()
-        expect(page.locator('#t-2 .explanation-section')).to_have_count(3)
+        expect(page.locator('#t-2 .explanation-section')).to_have_count(4)
         expect(page.locator('#branch-1')).not_to_have_attribute('open', '')
         expect(page.locator('#branch-2')).to_have_attribute('open', '')
         assert page.locator('#t-2 [id]').evaluate_all('(els)=>els.map(e=>e.id)').__contains__('step-ask-2-0')
@@ -108,12 +109,14 @@ def run():
         page.locator('[data-panel="right-panel"]').click()
         expect(page.locator('#deepen-2-0')).to_be_visible()
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+        assert page.locator('#board').bounding_box()['width']>=140
         screenshot = (OUT/'iajedrez-timeline-mobile.png')
         page.screenshot(path=str(screenshot))
 
         # Study-specific persistence must not leak into another game.
         page.goto('http://localhost:8765/?game=gemini&suggestions=0')
-        expect(page.locator('#results')).to_be_empty()
+        expect(page.locator('.initial-overview')).to_be_visible()
+        expect(page.locator('.conv-item')).to_have_count(0)
         assert not errors, errors
         browser.close()
         print('OK: semántica, disclosure, ramas independientes, contexto, persistencia, variantes, IDs y móvil')

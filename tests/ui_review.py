@@ -19,7 +19,7 @@ with sync_playwright() as p:
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto(BASE_URL + '/?game=mauricio')
     expect(page.locator('[data-view]')).to_have_count(0)
-    expect(page.locator('#results')).to_be_empty()
+    expect(page.locator('.initial-overview')).to_be_visible()
 
     page.locator('#question').fill('¿Era mate después de 19...Rd2+?')
     page.locator('#ask-form .send').click()

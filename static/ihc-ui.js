@@ -59,12 +59,12 @@ function renderProgress(){
 const backStack=[];
 function remember(){
  if(!game)return;
- backStack.push({state:clone(state),scrollTop:$('results').scrollTop,returnLine:returnLine&&clone(returnLine),returnLearn:returnLearn&&clone(returnLearn)});
+ backStack.push({state:clone(state),queryContext:clone(queryContext),scrollTop:$('results').scrollTop,returnLine:returnLine&&clone(returnLine),returnLearn:returnLearn&&clone(returnLearn)});
  if(backStack.length>40)backStack.shift();
 }
 function goBack(){
  const snap=backStack.pop();if(!snap)return;
- state=snap.state;returnLine=snap.returnLine;returnLearn=snap.returnLearn;selected='';
+ state=snap.state;queryContext=clone(snap.queryContext||null);contextAnchor=queryContext?.start??null;returnLine=snap.returnLine;returnLearn=snap.returnLearn;selected='';
  render();revealSelection();$('results').scrollTop=snap.scrollTop;
 }
 
