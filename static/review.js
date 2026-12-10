@@ -37,7 +37,8 @@ function restoreConversation(){
   threads=stored.threads;stepChats=stored.stepChats;
   nextThread=Math.max(1,...threads.map(t=>t.id+1));nextStepChat=Math.max(1,...stepChats.map(c=>c.id+1));
   queryContext=stored.queryContext||null;contextAnchor=queryContext?.start??null;
-  state={...state,cursor:Math.max(0,Math.min(game.moves.length,stored.cursor||0)),secondary:threads.find(t=>t.id===stored.selected_id)||threads.at(-1)||null};
+   state={...state,cursor:Math.max(0,Math.min(game.moves.length,stored.cursor||0)),secondary:threads.find(t=>t.id===stored.selected_id)||threads.at(-1)||null};
+   if(state.secondary?.answer.target_ply&&state.cursor===state.secondary.answer.target_ply-1)consultMove(state.secondary.answer.target_ply);
  }catch{notice('La conversación continúa en memoria: almacenamiento local no disponible.',true);}
 }
 function sectionUI(thread,index){const section=threadSections(thread)[index];thread.sectionUI=Object.assign(Object.create(null),thread.sectionUI||{});return thread.sectionUI[section.id]??={open:false,draft:'',branches:{}};}
@@ -185,7 +186,9 @@ function acceptGhost(){
    recordGhostEvent('ghost_accepted',{tipo:g.type,texto:g.text});acceptedPromptText=input.value;editedAfterAcceptance=false;ghostDismissed=true;currentGhost=null;nextGhostSuggestion=null;
  document.querySelector('.send').classList.toggle('ready',!!input.value.trim());refreshGhost();
 }
-const focusPly=()=>state.practice?state.practice.base+1:state.line?state.line.focus:state.cursor;
+const focusPly=()=>state.practice?state.practice.base+1:state.line?state.line.focus:state.explaining||state.cursor;
+// The move being discussed is not the board position: explain N from N-1.
+function consultMove(ply){if(!Number.isInteger(ply)||ply<1||ply>game.moves.length)return;state={...state,cursor:ply-1,explaining:ply,line:null,practice:null};queryContext={start:ply,end:ply};contextAnchor=ply;returnLine=returnLearn=null;selected='';}
 const currentRow=()=>report?.rows.find(r=>r.ply===focusPly());
 const score=s=>s.mate_white!==null?`Mate ${s.mate_white>0?'blancas':'negras'} · ${Math.abs(s.mate_white)}`:`${s.cp_white>=0?'+':''}${(s.cp_white/100).toFixed(2)}`;
 const loss=r=>r.loss_cp===null?r.kind:`${(r.loss_cp/100).toFixed(2)} peones`;
@@ -230,7 +233,8 @@ async function askTaskMock(question,selectedContext=queryContext){
   const context=clone({...state,line:null,practice:null,secondary:null});
   added={id:nextThread++,question,answer,context:{...context,queryContext:clone(selectedContext)},ply:treePly(targetPly),learn:learnTarget};
    threads.push(added);if(new URLSearchParams(location.search).get('eyetrack')==='1')recordGhostEvent('assistant_response_shown',{thread_id:added.id});remember();
-  state={cursor:targetPly||state.cursor,view:'chain',filter:state.filter,step:0,secondary:added,line:null,practice:null};
+   state={cursor:targetPly||state.cursor,view:'chain',filter:state.filter,step:0,secondary:added,line:null,practice:null};
+   if(targetPly){consultMove(targetPly);added.context.queryContext=clone(queryContext);}
   returnLine=returnLearn=null;selected='';
  },'Preparando respuesta…');
   if(!added)return;
@@ -246,7 +250,7 @@ function currentPosition(){return state.practice?.position||state.line?.position
 // Read-only snapshot metadata for evaluation; never mutates navigation or play.
 window.IAjedrezViewState=()=>({study:studyId,cursor:state.cursor,view:state.view,selected_thread:state.secondary?.id||null,query_context:queryContext&&{...queryContext},board_fen:game?currentPosition()?.fen||null:null,variant:state.line?{base:state.line.base,offset:state.line.offset,moves:state.line.moves}:null,practice:state.practice?{base:state.practice.base,moves:state.practice.moves}:null});
 function renderBoard(){if(!game)return;const pos=currentPosition(),practice=state.practice,line=state.line;
- let last=practice?.moves.at(-1)||(line?line.moves[line.offset-1]:game.moves[state.cursor-1]);
+  let last=practice?.moves.at(-1)||(line?line.moves[line.offset-1]:state.explaining?null:game.moves[state.cursor-1]);
  let html='';for(let rank=8;rank>=1;rank--)for(const file of 'abcdefgh'){
   const square=file+rank,p=pos.pieces[square];const targets=selected&&pos.legal.some(m=>m.startsWith(selected+square));
   const classes=`square ${('abcdefgh'.indexOf(file)+rank)%2?'dark':'light'} ${last?.slice(0,2)===square?'from':''} ${last?.slice(2,4)===square?'to':''} ${selected===square?'learn-origin':''} ${targets?'target-hint':''} ${practice?'learn-square':''}`;
@@ -255,18 +259,18 @@ function renderBoard(){if(!game)return;const pos=currentPosition(),practice=stat
   html+=practice?`<button type="button" class="${classes}" data-square="${square}" aria-label="${description}">${piece}</button>`:`<div class="${classes}" data-square="${square}" aria-label="${description}" title="${description}">${piece}</div>`;
  }
  $('board').innerHTML=html+boardArrows();
- $('current-move').textContent=practice?(practice.moves.length?label(practice.base+practice.moves.length,practice.sans.at(-1)):'Antes de '+label(practice.base+1)):line?(line.offset?label(line.base+line.offset,line.sans.at(-1)):'Antes de la variante'):label(state.cursor);
- const moveRow=!practice&&!line&&report?.rows.find(r=>r.ply===state.cursor);
+  $('current-move').textContent=practice?(practice.moves.length?label(practice.base+practice.moves.length,practice.sans.at(-1)):'Antes de '+label(practice.base+1)):line?(line.offset?label(line.base+line.offset,line.sans.at(-1)):'Antes de la variante'):state.explaining?'Antes de '+label(state.explaining):label(state.cursor);
+  const moveRow=!practice&&!line&&report?.rows.find(r=>r.ply===focusPly());
  $('move-subtitle').innerHTML=practice?'Práctica · variante propia':line?`Variante · ${line.offset}/${line.moves.length}`:moveRow?`${severityBadge(moveRow,true)}${moveRow.loss_cp!==null&&moveRow.loss_cp>=50?` · −${(moveRow.loss_cp/100).toFixed(2)}`:''}`:esc(state.cursor%2===0&&state.cursor?'Jugada de negras':'Partida de '+game.headers.White);
  $('side-to-move').textContent=(pos.checkmate?'Jaque mate':`Turno: ${pos.turn}${pos.check?' · jaque':''}`);
  $('board').setAttribute('aria-label','Tablero: '+$('current-move').textContent);
- const hint=$('board-mode-hint');hint.classList.remove('warn');hint.hidden=!practice&&!line;hint.textContent=practice?'Selecciona una pieza y un destino legal.':line?'Recorre la variante con ‹ ›. Esc vuelve a la partida.':'';
+  const hint=$('board-mode-hint');hint.classList.remove('warn');hint.hidden=!practice&&!line&&!state.explaining;hint.textContent=practice?'Selecciona una pieza y un destino legal.':line?'Recorre la variante con ‹ ›. Esc vuelve a la partida.':state.explaining?'Antes de la jugada · naranja: jugada real · verde discontinua: alternativa (si coincide, se muestra una sola flecha).':'';
  document.querySelector('.sample-tag').textContent=practice||line?'Exploración: la partida original se conserva.':`Resultado PGN: ${game.headers.Result} · ${isInterview?'negras ganan por tiempo':'motivo no especificado'}`;
 }
 function revealSelection(){const scroller=document.querySelector('.tree-scroll'),entry=$('tree').querySelector('.tree-entry.selected');if(!entry)return;const rect=entry.getBoundingClientRect(),area=scroller.getBoundingClientRect();if(rect.top<area.top||rect.bottom>area.bottom)scroller.scrollTop+=rect.top-area.top-12;}
 /* Consultas en «Jugadas y variantes»: cada pregunta principal y, debajo, las hechas dentro de sus pasos. */
 function queryLinks(ply){return threads.filter(t=>t.ply!==null&&t.ply===ply).map(t=>`<button type="button" class="tree-move query-link" data-thread="${t.id}">↳ ${esc(questionTitle(t.question))}</button>`+stepChats.filter(c=>c.threadId===t.id).map(c=>`<button type="button" class="tree-move query-link step-query-link" data-step-chat="${c.id}" title="Consulta del paso ${c.step+1}">↳ <span class="step-query-no">Paso ${c.step+1}</span> ${esc(c.question)}</button>`).join('')).join('');}
-function openStepChat(c){const t=threads.find(t=>t.id===c.threadId);if(!t)return;const index=c.sectionId?threadSections(t).findIndex(s=>s.id===c.sectionId):c.step;if(index<0)return;sectionUI(t,index).branches[c.id]=true;openThread(t);const branch=document.getElementById('branch-'+c.id);branch?.querySelector('summary')?.focus({preventScroll:true});branch?.scrollIntoView({block:'nearest'});saveConversation();}
+function openStepChat(c){const t=threads.find(t=>t.id===c.threadId);if(!t)return;const index=c.sectionId?threadSections(t).findIndex(s=>s.id===c.sectionId):c.step;if(index<0)return;sectionUI(t,index).branches[c.id]=true;openThread(t);if(c.answer.target_ply){consultMove(c.answer.target_ply);renderBoard();renderTree();renderQueryContext();}const branch=document.getElementById('branch-'+c.id);branch?.querySelector('summary')?.focus({preventScroll:true});branch?.scrollIntoView({block:'nearest'});saveConversation();}
 function treeLanes(){const name=c=>esc(game.headers[c==='w'?'White':'Black']||(c==='w'?'Blancas':'Negras')),rival=userColor==='w'?'b':'w',side=c=>c==='w'?'blancas':'negras';return `<div class="tree-lanes"><span class="lane-player" title="Tus jugadas (${side(userColor)})"><i class="lane-dot ${side(userColor)}" aria-hidden="true"></i><span class="lane-text"><b>Tú</b><small>${name(userColor)}</small></span></span><span class="lane-rival" title="Jugadas del rival (${side(rival)})"><span class="lane-text"><b>Rival</b><small>${name(rival)}</small></span><i class="lane-dot ${side(rival)}" aria-hidden="true"></i></span></div>`;}
 function renderTree(){if(!game)return;let html=treeLanes()+`<div class="tree-entry start-entry ${state.cursor===0&&!state.line&&!state.practice?'selected':''}">${button('Posición inicial','data-ply="0"')}${queryLinks(0)}</div>`;const highlighted=new Set([...threads,...stepChats].flatMap(t=>t.answer.highlightPlys||[]));
  for(let ply=1;ply<=game.moves.length;ply++){
@@ -325,9 +329,9 @@ async function askStep(question,step,ply=0,threadId=null){question=question.trim
      added={id:nextStepChat++,threadId,ply,step,sectionId:section.id,sectionTitle:section.title,question,answer,parent_question:parent.question};stepChats.push(added);ui.draft='';ui.branches[added.id]=true;recordUsefulTurn(answer);if(new URLSearchParams(location.search).get('eyetrack')==='1')recordGhostEvent('assistant_response_shown',{thread_id:added.id,seguimiento:true});renderTree();
  },'Respondiendo dentro del paso…');}
  finally{pendingChat=null;}
- if(added&&refPly){state={...state,cursor:refPly,line:null,practice:null};returnLine=returnLearn=null;selected='';render();revealSelection();}else renderResult();const form=$('results').querySelector(`[data-ask-step="${step}"][data-thread="${threadId}"]`),input=form?.querySelector('input');if(input){if(!added)input.value=question;input.focus({preventScroll:true});}
+  if(added&&(refPly||ply)){consultMove(refPly||ply);render();revealSelection();}else renderResult();const form=$('results').querySelector(`[data-ask-step="${step}"][data-thread="${threadId}"]`),input=form?.querySelector('input');if(input){if(!added)input.value=question;input.focus({preventScroll:true});}
 }
-function openThread(t){remember();queryContext=clone(t.context.queryContext||null);contextAnchor=queryContext?.start??null;state={cursor:t.answer.target_ply||state.cursor,view:'chain',filter:state.filter,step:t.context.step||0,secondary:t,line:null,practice:null};returnLine=returnLearn=null;selected='';resetGhostIdle();render();revealSelection();showMobilePanel('right-panel');document.getElementById('t-'+t.id)?.scrollIntoView({block:'nearest'});}
+function openThread(t){if(!t)return;remember();queryContext=clone(t.context.queryContext||null);contextAnchor=queryContext?.start??null;state={cursor:t.answer.target_ply||state.cursor,view:'chain',filter:state.filter,step:t.context.step||0,secondary:t,line:null,practice:null};if(t.answer.target_ply)consultMove(t.answer.target_ply);returnLine=returnLearn=null;selected='';resetGhostIdle();render();revealSelection();showMobilePanel('right-panel');document.getElementById('t-'+t.id)?.scrollIntoView({block:'nearest'});}
 function sectionLines(thread,index){
  const sections=threadSections(thread);
  return (thread.answer.lines||[]).map((line,j)=>{
@@ -341,7 +345,7 @@ function secondary(){
   const selectedThread=state.secondary||threads.at(-1)||null;
   return `<ol class="conversation">${threads.map(t=>{
    const a=t.answer,on=t.id===selectedThread?.id,sections=threadSections(t);
-   const steps=sections.map((section,i)=>`<li id="section-${t.id}-${esc(section.id)}" class="step explanation-section" data-section-id="${esc(section.id)}"><span class="timeline-node" aria-hidden="true"></span><h3 id="section-title-${t.id}-${i}" class="explanation-title">${esc(section.title)}</h3><div class="step-details explanation-copy">${section.paragraphs.map(paragraph=>`<p>${fmt(paragraph)}</p>`).join('')}</div><div class="section-variants">${sectionLines(t,i)}</div>${stepChat(t,i)}</li>`).join('');
+   const steps=sections.map((section,i)=>`<li id="section-${t.id}-${esc(section.id)}" class="step explanation-section" data-section-id="${esc(section.id)}" data-consult-ply="${section.target_ply||a.target_ply||0}"><span class="timeline-node" aria-hidden="true"></span><h3 id="section-title-${t.id}-${i}" class="explanation-title"><button type="button" class="section-position" data-consult-position="${section.target_ply||a.target_ply||0}">${esc(section.title)}</button></h3><div class="step-details explanation-copy">${section.paragraphs.map(paragraph=>`<p>${fmt(paragraph)}</p>`).join('')}</div><div class="section-variants">${sectionLines(t,i)}</div>${stepChat(t,i)}</li>`).join('');
    const diagnostic=`<details class="explanation-source"><summary>Procedencia de la explicación</summary><p>${esc(a.source||'Plantilla local basada en la información disponible; no expone razonamiento interno de un modelo.')}${a.engine?' · '+esc(a.engine):''}${a.generated_at?' · '+esc(a.generated_at):''}</p><ul>${sections.map(s=>`<li>${esc(s.title)}: ${s.provenance?.paragraph_indices?.length||s.paragraphs.length} unidad(es) de origen${s.provenance?.intents?.length?' · '+esc(s.provenance.intents.join(', ')):''}.</li>`).join('')}</ul></details>`;
    const row=report?.rows.find(r=>r.ply===a.target_ply),followups=[];
    if(suggestionsEnabled&&row?.best?.san?.length){followups.push({label:'Ver la alternativa',question:`¿Qué alternativa era mejor en ${label(row.ply)}?`},{label:'Comparar con el motor',question:`Compara ${label(row.ply)} con la alternativa del motor.`});}
@@ -361,10 +365,11 @@ function render(){if(!game)return;if(report&&(threads.length||state.secondary||s
 function renderSuggestion(){refreshGhost();}
 function jump(ply,view=state.view,track=true,filter=state.filter){if(track)remember();state={cursor:ply,view,filter,step:0,secondary:null,line:null,practice:null};returnLine=returnLearn=null;selected='';render();revealSelection();$('results').scrollTop=0;}
 /* Chat general: consulta sobre cualquier jugada; cada envío añade una respuesta nueva a la conversación principal. */
-async function ask(question){question=question.trim();if(!question||busy)return;const selectedContext=clone(queryContext),hadObject=PromptSuggest.hasObject(question);recordGhostEvent('prompt_sent',{texto:question,tenia_contexto:!!selectedContext,tenia_objeto:hadObject,editado_tras_aceptar:!!acceptedPromptText&&editedAfterAcceptance});if(hadObject)specificPromptsSent++;acceptedPromptText=null;editedAfterAcceptance=false;ghostDismissed=false;currentGhost=null;clearTimeout(ghostTimer);if(useIntents(question)){await askTaskMock(question,selectedContext);return;}let added=null;
+async function ask(question){question=question.trim();if(!question||busy)return;const explicit=questionPly(question),selectedContext=explicit?{start:explicit,end:explicit}:clone(queryContext),hadObject=PromptSuggest.hasObject(question);recordGhostEvent('prompt_sent',{texto:question,tenia_contexto:!!selectedContext,tenia_objeto:hadObject,editado_tras_aceptar:!!acceptedPromptText&&editedAfterAcceptance});if(hadObject)specificPromptsSent++;acceptedPromptText=null;editedAfterAcceptance=false;ghostDismissed=false;currentGhost=null;clearTimeout(ghostTimer);if(useIntents(question)){await askTaskMock(question,selectedContext);return;}let added=null;
    await action(async()=>{const currentState=state.secondary?clone(state.secondary.context):clone({...state,line:null,practice:null,secondary:null});const contextLabelForRequest=selectedContext?contextLabel(selectedContext):null;const learnTarget=learnPly(question,selectedContext),refPly=questionPly(question);const contextPly=refPly||learnTarget||contextTargetPly(selectedContext);const answer=await api('review/query',{question,context:contextLabelForRequest,ply:contextPly,step:state.step});await ensureReport();
     added={id:nextThread++,question,answer:prepareAnswer(answer),context:{...currentState,queryContext:clone(selectedContext)},ply:treePly(refPly||learnTarget||(selectedContext?threadPly(answer.target_ply,contextPly):answer.target_ply)),learn:learnTarget};threads.push(added);recordUsefulTurn(answer);if(new URLSearchParams(location.search).get('eyetrack')==='1')recordGhostEvent('assistant_response_shown',{thread_id:added.id});remember();
-   state={cursor:refPly||learnTarget||(selectedContext?answer.target_ply:currentState.cursor),view:'chain',filter:state.filter,step:currentState.step||0,secondary:added,line:null,practice:null};returnLine=returnLearn=null;selected='';
+    state={cursor:refPly||learnTarget||(selectedContext?answer.target_ply:currentState.cursor),view:'chain',filter:state.filter,step:currentState.step||0,secondary:added,line:null,practice:null};returnLine=returnLearn=null;selected='';
+    const target=refPly||learnTarget||answer.target_ply;if(target){consultMove(target);added.context.queryContext=clone(queryContext);}
  },'Stockfish contrasta tu consulta. La primera revisión de la partida puede tardar unos minutos…');
    if(!added)return;$('question').value='';resetGhostIdle();render();revealSelection();showMobilePanel('right-panel');const entry=document.getElementById('t-'+added.id);entry?.scrollIntoView({block:'nearest'});}
 async function beginLearn(){await ensureReport();if(state.practice)return;remember();const row=(state.view==='chain'&&chainRow())||currentRow()||report.ranking[0];returnLearn={state:clone(state),lineReturn:returnLine&&clone(returnLine)};returnLine=null;state={cursor:row.ply,view:'chain',filter:state.filter,step:state.step,secondary:null,line:null,practice:{base:row.ply-1,moves:[],sans:[],position:game.positions[row.ply-1],result:null,hint:false,promotion:null}};selected='';render();$('results').scrollTop=0;}
@@ -373,7 +378,7 @@ function square(sq){if(busy||!state.practice)return;const p=state.practice;if(p.
  const moves=selected?pos.legal.filter(m=>m.startsWith(selected+sq)):[];
  if(moves.length===1){action(()=>practiceMove(moves[0]));return;}if(moves.length>1){p.promotion=moves;renderResult();return;}
  const piece=pos.pieces[sq];if(piece&&(piece===piece.toUpperCase())===(pos.turn==='blancas')){selected=sq;p.promotion=null;renderBoard();renderResult();}else boardWarning('Esa casilla no es válida: elige una pieza blanca y luego un destino marcado.');}
-async function openLine(line){if(!line.moves.length)return;remember();if(state.line&&returnLine)state=returnLine;returnLine=clone(state);state.line={...clone(line),offset:1,focus:focusPly()};const pos=await api('position',{moves:game.moves.slice(0,line.base).concat(line.moves.slice(0,1))});state.line.position=pos;state.line.sans=pos.sans;render();$('results').scrollTop=0;}
+async function openLine(line){if(!line.moves.length)return;remember();if(state.line&&returnLine)state=returnLine;const previous=clone(state);consultMove(Math.min(game.moves.length,line.base+1));returnLine=previous;state.line={...clone(line),illustrated:true,offset:0,focus:Math.min(game.moves.length,line.base+1),position:game.positions[line.base],sans:[]};render();$('results').scrollTop=0;}
 /* Reinicia la conversación y el progreso de revisión (Mayús + Supr, con confirmación). Conserva la jugada mostrada. */
 function resetConversation(){
  if(busy||!game)return;
@@ -415,6 +420,7 @@ function bind(){
   });
   if('ResizeObserver'in window)new ResizeObserver(syncGhostLayer).observe($('question'));
   bindStepGhost();
+  $('results').addEventListener('click',e=>{if(busy)return;const section=e.target.closest('[data-consult-ply]');if(!section||e.target.closest('a,input,textarea,summary,button:not(.section-position)'))return;const ply=Number(section.dataset.consultPly);if(ply){consultMove(ply);renderBoard();renderTree();renderQueryContext();revealSelection();saveConversation();}});
   $('results').addEventListener('click',event=>{
    const button=event.target.closest('[data-deepen]');if(!button)return;
    event.stopImmediatePropagation();if(busy)return;

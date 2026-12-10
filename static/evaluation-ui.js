@@ -72,16 +72,16 @@ async function previewSuggestion(ply){
  revealSelection();
 }
 function boardArrows(){
- const l=state.line;if(!l?.illustrated)return '';
+ const l=state.line,comparison=!l&&state.explaining?currentRow():null;if(!l?.illustrated&&!comparison)return '';
  // Each arrow is a move in the calculated line; it is not a complete attack map.
- const previous=l.offset>0?l.moves[l.offset-1]:null,next=l.moves[l.offset];
+ const previous=l?(l.offset>0?l.moves[l.offset-1]:null):game.moves[state.explaining-1],next=l?l.moves[l.offset]:comparison.best.pv[0];
  const point=s=>[('abcdefgh'.indexOf(s[0])+.5)*100,(8-Number(s[1])+.5)*100];
  const arrow=(uci,color,id,dashed)=>{
   if(!uci)return '';const [x1,y1]=point(uci.slice(0,2)),[x2,y2]=point(uci.slice(2,4));
   // Knight paths are bent to make their movement legible.
   const knight=Math.abs(x2-x1)*Math.abs(y2-y1)===20000;
   const path=knight?`M${x1},${y1} L${x1},${y2} L${x2},${y2}`:`M${x1},${y1} L${x2},${y2}`;
-  return `<defs><marker id="${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="3" markerHeight="3" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10Z" fill="${color}"/></marker></defs><path d="${path}" fill="none" stroke="${color}" stroke-width="12" stroke-linecap="round" opacity=".85" ${dashed?'stroke-dasharray="18 12"':''} marker-end="url(#${id})"/>`;
+  return `<defs><marker id="${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="3" markerHeight="3" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10Z" fill="${color}"/></marker></defs><path data-arrow="${id}" d="${path}" fill="none" stroke="${color}" stroke-width="12" stroke-linecap="round" opacity=".85" ${dashed?'stroke-dasharray="18 12"':''} marker-end="url(#${id})"/>`;
  };
- return `<svg class="board-arrows" viewBox="0 0 800 800" aria-hidden="true">${arrow(previous,'#185bd5','played-arrow',false)}${arrow(next,'#ce6324','reply-arrow',true)}</svg>`;
+ return `<svg class="board-arrows" viewBox="0 0 800 800" aria-hidden="true">${arrow(previous,comparison?'#d04b27':'#185bd5','played-arrow',false)}${next!==previous?arrow(next,comparison?'#14865b':'#ce6324','reply-arrow',true):''}</svg>`;
 }
