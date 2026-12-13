@@ -35,7 +35,7 @@
    if(enabled&&activeRun)activeRun.interruptions.push({reason:'eye_activation',t:now()});
    if(enabled&&!root.EyeTracking){
     eyeLoading??=new Promise((resolve,reject)=>{
-     const script=document.createElement('script');script.src='/static/eyetrack.js?v=final-heatmap-1';script.onload=resolve;script.onerror=()=>reject(Error('No se pudo cargar eye tracking.'));document.body.append(script);
+     const script=document.createElement('script');script.src='/static/eyetrack.js?v=geometry-6';script.onload=resolve;script.onerror=()=>reject(Error('No se pudo cargar eye tracking.'));document.body.append(script);
     });await eyeLoading;
    }
    if(root.EyeTracking){const ok=await root.EyeTracking.setEnabled(enabled);if(ok===false)throw Error('Termina la calibración antes de desactivar eye tracking.');}

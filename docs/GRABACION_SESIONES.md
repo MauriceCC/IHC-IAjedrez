@@ -117,6 +117,52 @@ vídeo; copiar solo ese JSON a otro navegador no traslada los fragmentos Indexed
 
 ## Reloj, geometría y calidad
 
+### Si no aparece calor después de compartir
+
+Compartir una pestaña puede cambiar el área visible (por ejemplo, por la barra de
+Chrome). Si ancho, alto, DPR o escala dejan de coincidir con la calibración,
+las predicciones siguen siendo **inválidas** hasta recalibrar. Tras autorizar la
+pestaña, el grabador espera al menos 600 ms sin cambios de viewport ni resolución
+de la pista (límite de espera: 8 s). Si hace falta recalibrar, **todavía no inicia
+MediaRecorder**: así no añade un prefijo con avisos o puntos de calibración.
+Durante una grabación ya iniciada, redimensionar pausa el vídeo y ofrece
+**Recalibrar y continuar**. Ctrl+Shift+K también conduce a esa recalibración.
+No se graba la webcam
+durante este proceso. Si se agotaron los tres intentos, inicia una sesión nueva.
+
+Es posible elegir explícitamente continuar solo con vídeo, pero eso no convierte
+la mirada inválida en válida. El reproductor muestra muestras válidas, muestras
+sincronizadas dentro del filtro y segundos de atención utilizables. Desactiva las
+exportaciones de mirada, calor o recorrido cuando faltan datos suficientes para
+su respectiva capa; el vídeo original y el CSV permanecen disponibles.
+
+Durante la exportación, la vista previa muestra el canvas que realmente se está
+codificando, con su tiempo de exportación, no el fotograma pausado del reproductor.
+
+Un CSV con todas las muestras `valid=false` **no permite recuperar un mapa fiable
+retroactivamente**. No se reescalan coordenadas ni se cambia su validez para simular
+calor: hay que realizar una nueva sesión con calibración válida en el viewport final.
+
+La validación utiliza ahora un criterio orientativo más conservador: error medio
+≤5 % de la diagonal y nunca más de 100 px. Superarlo ofrece recalibración o
+continuación explícita con calidad baja; no se prometen mediciones precisas de
+casillas o líneas ni siquiera por debajo del umbral. El estado muestra el error
+numérico y las validaciones nuevas guardan media X/Y y sesgo firmado por punto,
+sin corregir automáticamente ninguna coordenada. Al revisar datos antiguos, se
+advierte del error alto aunque la etiqueta histórica dijera «alta»; no se modifica
+esa etiqueta ni la validez original del registro.
+
+El calor acumulado es **por vista**, incluidos contenido y scroll. Cambiar de vista
+no elimina los registros previos: el reproductor lo indica y ofrece un historial
+para saltar a vistas anteriores. Nunca acumula sobre texto o tableros diferentes.
+Los clics y cambios de foco que no alteran contenido conservan la misma vista.
+El pulso decorativo del contador de revisados se omite en las instantáneas y en
+la comparación de clases; el contador, selecciones, textos, scroll y tablero sí
+se conservan. No se modifica la animación visible ni se fusionan registros antiguos.
+Vídeo y canvas mantienen el mismo rectángulo/aspecto, actualizado también si cambia
+la resolución del vídeo durante la reproducción; no se compensa la barra de Chrome
+con una resta arbitraria a la mirada.
+
 Se reutiliza `IHCEvaluation.now()` (ancla Unix ms + `performance.now` monotónico),
 el listener ocular existente y `EvaluationCapture`. Se añade un callback de cursor
 al capturador compartido: **no se instala un segundo juego de listeners de ratón**.
@@ -178,6 +224,8 @@ Archivos: `static/session-recorder.js`, `static/session-replay-core.js`,
 ```bash
 node --test tests/test_*.js
 venv/bin/python tests/ui_session_replay.py
+venv/bin/python tests/ui_recording_viewport.py
+venv/bin/python tests/ui_gaze_view_identity.py
 venv/bin/python tests/ui_gaze_heatmap.py
 venv/bin/python tests/ui_eyetrack.py
 venv/bin/python tests/ui_usability.py

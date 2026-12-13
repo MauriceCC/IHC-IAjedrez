@@ -1,22 +1,50 @@
 (function(root){
  'use strict';
  function create(E){
-   const session=E.session,R=root.SessionReplayCore;let wanted=new URLSearchParams(location.search).get('record')==='1',ready=false,stream=null,recorder=null,abort=null,chunks=[],pending=[],stopPromise=null,resolveStop=null,finishing=false,current=null,mediaEnd=0,lastMove=0,configured=false,calibrationPaused=false;
+   const session=E.session,R=root.SessionReplayCore;let wanted=new URLSearchParams(location.search).get('record')==='1',ready=false,stream=null,recorder=null,abort=null,chunks=[],pending=[],stopPromise=null,resolveStop=null,finishing=false,current=null,mediaEnd=0,lastMove=0,configured=false,calibrationPaused=false,guardTimer=null,guardHandling=false,guardKey='',guardResolve=null;
    const privacy=document.createElement('style');privacy.textContent='html.ihc-recording-safe [id^="webgazer"],html.ihc-recording-safe .et-video-preview,html.ihc-recording-safe .et-aoi-box,html.ihc-recording-safe .et-heat{visibility:hidden!important;pointer-events:none!important}';document.head.append(privacy);
   try{if(navigator.mediaDevices?.setCaptureHandleConfig){navigator.mediaDevices.setCaptureHandleConfig({handle:session.id,exposeOrigin:true,permittedOrigins:[location.origin]});configured=true;}}catch{}
   const now=()=>E.now(),active=()=>!!recorder&&recorder.state!=='inactive'&&!finishing;
   function info(){return session.recording;}
   function event(name,fields={}){E.record(name,fields);}
   function bounds(){return {width:innerWidth,height:innerHeight,dpr:devicePixelRatio,scale:root.visualViewport?.scale||1};}
+  function scheduleCalibrationCheck(){clearTimeout(guardTimer);guardTimer=setTimeout(checkCalibration,350);}
+  async function resumeRecording(allowInvalid=false){if(!active()||recorder.state!=='paused')return;await settleGeometry();if(!active()||recorder.state!=='paused')return;if(!allowInvalid&&root.EyeTracking?.calibrationState?.needs_recalibration){guardKey='';scheduleCalibrationCheck();return;}calibrationPaused=false;await new Promise(resolve=>{const done=()=>{recorder.removeEventListener('resume',done);recorder.removeEventListener('stop',done);resolve();};recorder.addEventListener('resume',done,{once:true});recorder.addEventListener('stop',done,{once:true});recorder.resume();});}
+  // Chrome's capture bar animates through several sizes; also wait for the
+  // capture track to catch up. Permission is already granted, encoding is not.
+  async function settleGeometry(){let key='',since=performance.now();const start=since;while(stream?.active&&session.status==='activa'){const settings=stream.getVideoTracks()[0]?.getSettings()||{},next=JSON.stringify([bounds(),settings.width,settings.height]);if(next!==key){key=next;since=performance.now();}if(performance.now()-since>=600)return;if(performance.now()-start>8000)throw Error('La pantalla no se estabilizó. Mantén el tamaño y vuelve a solicitar la grabación.');await new Promise(resolve=>setTimeout(resolve,100));}}
+  async function checkCalibration(beforeStart=false){
+   const state=root.EyeTracking?.calibrationState;
+   if((!active()&&!beforeStart)||session.status!=='activa'||!state?.needs_recalibration||state.calibrating||guardHandling||(state.stopped&&!beforeStart))return;
+   const key=JSON.stringify([state.expected,state.current,state.has_validation]);if(key===guardKey)return;guardKey=key;guardHandling=true;
+   try{
+    await pauseForCalibration();if((!active()&&!beforeStart)||session.status!=='activa')return;
+    info().gaze_warning='La pantalla cambió o la calibración no produjo validación. Sin recalibrar, las miradas no son válidas.';
+    event('recording_requires_recalibration',{expected:state.expected,current:state.current,has_validation:state.has_validation});E.save();
+    const dialog=document.createElement('dialog');dialog.id='recording-recalibration';dialog.dataset.evaluationUi='';dialog.className='sr-consent';
+    dialog.innerHTML='<h2>Recalibrar antes de continuar</h2><p>Al compartir una pestaña, Chrome puede cambiar el tamaño disponible. '+(beforeStart?'El vídeo aún no ha empezado.':'La grabación está pausada.')+' Recalibra en el tamaño final antes de realizar tareas. No se ha guardado vídeo de tu cámara.</p><p id="recording-geometry"></p><button id="recording-recalibrate">Recalibrar y continuar</button><button id="recording-without-gaze">Continuar solo con vídeo, sin mirada válida</button><button id="recording-stop-video">Detener vídeo y seguir la evaluación</button>';
+    dialog.querySelector('#recording-geometry').textContent=`Calibrado: ${state.expected?state.expected.width+'×'+state.expected.height:'sin viewport válido'}. Actual: ${state.current.width}×${state.current.height}.${!state.has_validation?' No hay un error de validación numérico válido.':''}${!state.can_recalibrate?' No quedan intentos de calibración; inicia una sesión nueva para obtener mirada válida.':''}`;
+    dialog.querySelector('#recording-recalibrate').disabled=!state.can_recalibrate;
+    document.body.append(dialog);dialog.showModal();dialog.addEventListener('cancel',e=>e.preventDefault());
+    const remove=()=>{dialog.close();dialog.remove();};
+    return await new Promise(resolve=>{
+     const done=value=>{guardResolve=null;guardHandling=false;resolve(value);};guardResolve=done;
+     dialog.querySelector('#recording-without-gaze').onclick=async()=>{remove();event('recording_without_valid_gaze',{reason:'participant_choice'});await resumeRecording(true);E.save();done(true);};
+     dialog.querySelector('#recording-stop-video').onclick=()=>{remove();done(false);finish('interrumpida','participante decidió no continuar el vídeo sin mirada válida');};
+     dialog.querySelector('#recording-recalibrate').onclick=async()=>{remove();const ok=await root.EyeTracking.recalibrate();if(session.status!=='activa'||(!active()&&!beforeStart)){done(false);return;}if(ok){info().gaze_warning=null;guardKey='';E.save();done(true);}else{guardKey='';done(false);if(!beforeStart)scheduleCalibrationCheck();}};
+    });
+   }catch(error){guardHandling=false;event('recording_recalibration_error',{message:error.message});}
+  }
   function closeSegment(t){if(!current)return;current.wall_end_t=t;current.media_end_ms=current.media_start_ms+Math.max(0,t-current.wall_start_t);mediaEnd=current.media_end_ms;current=null;}
   function beginSegment(t){current={wall_start_t:t,wall_end_t:t,media_start_ms:mediaEnd,media_end_ms:mediaEnd,viewport:bounds()};info().segments.push(current);}
   function safety(on){document.documentElement.classList.toggle('ihc-recording-safe',on);root.webgazer?.showVideoPreview(false);const v=document.getElementById('webgazerVideoFeed');if(v)v.disablePictureInPicture=true;}
   function message(text){const el=document.querySelector('#recording-message');if(el)el.textContent=text;}
   function capturePointer(p){if(!active()||recorder.state!=='recording'||p.t-lastMove<33)return;lastMove=p.t;info().cursor.push({...p,viewport:bounds(),task_id:E.activeRun?.task_id||null,run_id:E.activeRun?.id||null});}
   function captureAction(a){if(!active()||recorder.state!=='recording')return;info().interactions.push({...a,viewport:bounds(),task_id:E.activeRun?.task_id||null,run_id:E.activeRun?.id||null});}
-  function disposeStream(){abort?.abort();stream?.getTracks().forEach(t=>t.stop());stream=null;safety(false);E.refreshCapture();}
+  function disposeStream(){abort?.abort();clearTimeout(guardTimer);document.getElementById('recording-recalibration')?.remove();guardResolve?.(false);guardHandling=false;stream?.getTracks().forEach(t=>t.stop());stream=null;safety(false);E.refreshCapture();}
   async function finish(status,reason){
    wanted=false;const consent=document.getElementById('recording-consent');if(consent){consent.close();consent.remove();}
+   clearTimeout(guardTimer);document.getElementById('recording-recalibration')?.remove();guardResolve?.(false);guardHandling=false;
    if(finishing||!recorder)return stopPromise||Promise.resolve();finishing=true;
    stopPromise=new Promise(resolve=>resolveStop=resolve);closeSegment(now());Object.assign(info(),{status:'deteniendo',end_t:now(),end_reason:reason,interrupted:status!=='completa'});
    E.refreshCapture();
@@ -35,8 +63,8 @@
   }
   async function calibrated(){
    ready=true;
-   if(active()&&calibrationPaused&&recorder.state==='paused'){calibrationPaused=false;await new Promise(resolve=>{recorder.addEventListener('resume',resolve,{once:true});recorder.resume();});return;}
-   if(wanted&&!recorder&&session.status==='activa')offer();
+   if(active()&&calibrationPaused&&recorder.state==='paused'){if(root.EyeTracking?.calibrationState?.needs_recalibration){scheduleCalibrationCheck();return;}info().gaze_warning=null;guardKey='';await resumeRecording();return;}
+     if(wanted&&!recorder&&session.status==='activa')offer();
   }
   function offer(){
    if(document.querySelector('#recording-consent')||session.status!=='activa')return;
@@ -73,17 +101,23 @@
      track.addEventListener('ended',()=>finish('interrumpida','el participante detuvo la compartición'),options);
      track.addEventListener('capturehandlechange',()=>{const h=track.getCaptureHandle?.();if(configured&&(h?.handle!==session.id||h?.origin!==location.origin))finish('interrumpida','cambió la pestaña compartida');},options);
      track.addEventListener('mute',()=>event('recording_source_muted'),options);
-     const geometry=()=>info().geometry.push({t:now(),viewport:bounds(),width:track.getSettings().width,height:track.getSettings().height});
+     const geometry=()=>{info().geometry.push({t:now(),viewport:bounds(),width:track.getSettings().width,height:track.getSettings().height});scheduleCalibrationCheck();};
      window.addEventListener('resize',geometry,options);root.visualViewport?.addEventListener('resize',geometry,options);geometry();
      recorder=new MediaRecorder(new MediaStream([track]),{mimeType:mime,videoBitsPerSecond:2000000});
-     recorder.onstart=()=>{info().start_t=now();info().status='grabando';beginSegment(info().start_t);event('recording_started');E.refreshCapture();E.save();};
+     recorder.onstart=()=>{info().start_t=now();info().status='grabando';beginSegment(info().start_t);event('recording_started');E.refreshCapture();E.save();scheduleCalibrationCheck();};
      recorder.onpause=()=>{closeSegment(now());info().status='pausada_calibracion';event('recording_paused');};
      recorder.onresume=()=>{beginSegment(now());info().status='grabando';event('recording_resumed');};
      recorder.ondataavailable=e=>{if(!e.data.size)return;const index=chunks.length;chunks.push(e.data);info().chunk_count=chunks.length;info().bytes+=e.data.size;info().last_chunk={index,timecode:e.timecode,event_t:now()};const write=root.GazeViews.putData(session.id,'recording-'+index,e.data).catch(()=>{info().storage_error='No se pudo respaldar todo el vídeo; descarga el original antes de cerrar esta página.';});pending.push(write);if(chunks.length%5===0)E.save();};
      recorder.onstop=()=>{if(!finishing){finishing=true;stopPromise=new Promise(resolve=>resolveStop=resolve);info().end_t=now();info().end_reason='MediaRecorder se detuvo inesperadamente';info().interrupted=true;}finalize(info().requested_final_status||'interrumpida');};
      recorder.onerror=e=>{event('recording_error',{name:e.error?.name||'MediaRecorderError'});finish('interrumpida','error del codificador');};
-     dialog.close();dialog.remove();await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
-     if(session.status!=='activa'){disposeStream();recorder=null;return;}
+     dialog.close();dialog.remove();
+     await settleGeometry();
+     while(root.EyeTracking?.calibrationState?.needs_recalibration&&session.status==='activa'&&stream?.active&&!finishing){
+      const proceed=await checkCalibration(true);if(proceed)break;if(finishing||session.status!=='activa'||!stream?.active)return;await settleGeometry();
+     }
+     await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+     if(session.status!=='activa'||finishing||!stream?.active){disposeStream();return;}
+     info().settled_geometry={t:now(),viewport:bounds(),width:track.getSettings().width,height:track.getSettings().height};
      info().request_start_t=now();recorder.start(1000);
     }catch(error){disposeStream();recorder=null;if(info())info().status='fallida';buttons.forEach(b=>b.disabled=false);if(!dialog.isConnected&&session.status==='activa'){document.body.append(dialog);dialog.showModal();}message(error.name==='NotAllowedError'?'Permiso cancelado o denegado. Puedes continuar sin grabar o elegir la pestaña desde la lista.':error.message);event('recording_permission_failed',{name:error.name,message:error.message});}
    }

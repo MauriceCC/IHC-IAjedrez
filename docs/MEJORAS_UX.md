@@ -1,5 +1,21 @@
 # Mejoras tras la prueba con usuario intermedio
 
+## Iteración 3: calidad dentro del nodo de la jugada
+
+Los símbolos `??`, `?` y `?!` ocupan ahora un nodo circular de 20 px en el
+recorrido de blancas o negras, manteniendo los colores de severidad. Sustituyen
+al punto y al badge lateral, no se duplican junto a la notación. El nodo conserva
+la acción de seleccionar jugada, tiene título y etiqueta accesible en español,
+foco por teclado y anillo azul al seleccionarlo. El ✓ permanece junto al texto.
+Las jugadas sin anotación mantienen sus puntos vacíos/rellenos. Consultas e hilos
+siguen debajo de la tarjeta; el encabezado sticky cubre también nodos y anillos.
+
+Prueba: `venv/bin/python tests/ui_ux_iteration3.py`. Comprueba geometría en ambos
+recorridos, colores, accesibilidad, selección por teclado, 16. e4 en una línea,
+una/dos consultas, sincronización con el tablero y escritorio/móvil. Como el
+análisis guardado de entrevista cubre blancas, los casos de anotaciones negras
+usan fixtures de presentación explícitos; no simulan resultados reales del motor.
+
 ## Iteración 2: causalidad y comparación con la partida
 
 * La explicación ya no narra origen→destino. `chess_evidence.py` reconstruye

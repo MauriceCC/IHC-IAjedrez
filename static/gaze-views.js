@@ -1,7 +1,10 @@
 (function(root){
  'use strict';
  const excluded='script,iframe,video,audio,canvas,object,embed,[data-evaluation-ui],.et-overlay,.et-cal,.et-debug,.et-aoi-box,.et-heat,[id^="webgazer"]';
- const hash=text=>{let h=2166136261;for(let i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(16);};
+  const hash=text=>{let h=2166136261;for(let i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(16);};
+  // The reviewed-counter pulse is decoration, not a new reading surface.
+  // Keep selection, expanded sections, drafts and all meaningful classes.
+  function stableClasses(value,progressChip=false){return String(value||'').split(/\s+/).filter(c=>c&&!(progressChip&&c==='pulse')).join(' ');}
  let database;
  function db(){return database??=new Promise((resolve,reject)=>{const request=indexedDB.open('iajedrez-evaluation-views',1);request.onupgradeneeded=()=>request.result.createObjectStore('frames');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
  async function put(key,value){const base=await db();return new Promise((resolve,reject)=>{const tx=base.transaction('frames','readwrite');tx.objectStore('frames').put(value,key);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}
@@ -25,7 +28,8 @@
  function snapshot(){
   const clone=document.body.cloneNode(true),live=[document.body,...document.body.querySelectorAll('*')],copies=[clone,...clone.querySelectorAll('*')];
   for(let i=0;i<live.length;i++){
-   const el=live[i],copy=copies[i];if(!copy)continue;
+    const el=live[i],copy=copies[i];if(!copy)continue;
+    if(copy.hasAttribute('class'))copy.setAttribute('class',stableClasses(copy.getAttribute('class'),el.matches('.progress-chip')));
    for(const attr of [...copy.attributes])if(/^on/i.test(attr.name)||['srcdoc','autofocus'].includes(attr.name)||/^(?:javascript|vbscript):/i.test(attr.value))copy.removeAttribute(attr.name);
    if(el.matches('input,textarea,select')){
     const sensitive=el.matches('input[type=password],[data-sensitive]')||el.closest('[data-sensitive]')||/password|secret|token|credit|card|contrase/i.test(`${el.name||''} ${el.id||''}`);
@@ -58,8 +62,12 @@
   const frames=new Map(),pending=new Set(),controller=new AbortController();let dirty=true,current=null,timer=null,stopped=false,failed=false,changed=evaluation.now();
   const options={capture:true,passive:true,signal:controller.signal};
   function mark(event){if(stopped||event?.target?.closest?.(excluded))return;dirty=true;failed=false;changed=evaluation.now();}
-  const observer=new MutationObserver(records=>{if(records.some(r=>!r.target.closest?.(excluded)))mark();});
-  for(const selector of ['#results','#tree','#board','#progress','#mode-bar','#composer-context']){const el=document.querySelector(selector);if(el)observer.observe(el,{subtree:true,childList:true,characterData:true,attributes:true});}
+   const observer=new MutationObserver(records=>{if(records.some(r=>{
+    if(r.target.closest?.(excluded))return false;
+    if(r.type==='attributes'&&r.attributeName==='class'){const chip=r.target.matches('.progress-chip');if(stableClasses(r.oldValue,chip)===stableClasses(r.target.getAttribute('class'),chip))return false;}
+    return true;
+   }))mark();});
+   for(const selector of ['#results','#tree','#board','#progress','#mode-bar','#composer-context']){const el=document.querySelector(selector);if(el)observer.observe(el,{subtree:true,childList:true,characterData:true,attributes:true,attributeOldValue:true});}
   for(const type of ['scroll','input','change','toggle'])document.addEventListener(type,mark,options);
   for(const type of ['resize','blur'])window.addEventListener(type,mark,options);
   root.visualViewport?.addEventListener('resize',mark,options);

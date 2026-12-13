@@ -38,5 +38,16 @@ html.hc .timeline-node{background:#003c9c}html.hc .explanation-copy p,html.hc .b
 @media(min-width:661px){.board-panel .board-main{gap:7px;padding:10px 12px;container-type:size;justify-content:flex-start;overflow-y:auto}.board-panel .board-frame{max-width:min(100%,max(180px,calc(100cqh - 145px)))}.board-panel .board-mode-hint{position:static;width:100%;box-sizing:border-box}}
 @media(max-width:660px){.player-context{padding:2px 10px}.player-context summary{font-size:10px}.move-current #move-subtitle{max-height:2.8em;overflow:hidden}}
 @media(max-width:660px){:root{--mobile-board-space:clamp(330px,43dvh,390px)}.board-info{max-width:65px}.board-mode-hint{max-width:66px}}
-.tree-move-row{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:4px}.tree-move-row>.tree-move{grid-column:1;grid-row:1;min-width:0;gap:4px;padding:5px 6px}.tree-move-row>.tree-error-link{grid-column:2;grid-row:1;justify-self:end;margin:0}.tree-entry.player-move{margin-right:4%}.tree-entry.rival-move{margin-left:8%}.tree-entry.rival-move>.tree-move-row{grid-template-columns:max-content minmax(0,1fr)}.tree-entry.rival-move>.tree-move-row>.tree-move{grid-column:2}.tree-entry.rival-move>.tree-move-row>.tree-error-link{grid-column:1;margin:0}.move-san{white-space:nowrap;flex-shrink:0}.query-count-row{display:flex;padding:2px 6px 0}.query-count-row .query-count{width:max-content;font-size:10px;padding:2px 5px}.rival-move>.query-count-row{justify-content:flex-end}.tree-scroll{scroll-padding-top:64px}.tree-entry{scroll-margin-top:64px}.tree-lanes{top:0;min-height:42px;margin:0 -10px 10px;padding:7px 3px;box-sizing:border-box}
+/* Quality belongs to the timeline node, not the SAN/query-count columns. */
+.tree-move-row{position:relative;display:grid;grid-template-columns:minmax(0,1fr);align-items:center;min-height:35px}
+.tree-move-row>.tree-move{min-width:0;gap:4px;padding:5px 6px}
+.tree-entry.player-move{margin-right:4%}.tree-entry.rival-move{margin-left:8%}
+.tree-entry.annotated-move::before{content:none}
+.tree-move-row>.tree-node-badge{position:absolute;left:-26px;top:50%;transform:translateY(-50%);z-index:1;display:grid;place-items:center;box-sizing:border-box;width:20px;height:20px;min-width:20px;min-height:20px;padding:0;margin:0;border:0;border-radius:50%;font-family:inherit;font-size:11px;font-weight:800;line-height:1;text-decoration:none;cursor:pointer}
+.tree-entry.rival-move>.tree-move-row>.tree-node-badge{left:auto;right:-26px;margin:0}
+.tree-entry.selected>.tree-move-row>.tree-node-badge{box-shadow:0 0 0 2px white,0 0 0 4px var(--blue,#216bdc)}
+.tree-node-badge:focus-visible{outline:2px solid var(--blue,#216bdc);outline-offset:4px}
+.move-san{white-space:nowrap;flex-shrink:0}.query-count-row{display:flex;padding:2px 6px 0}.query-count-row .query-count{width:max-content;font-size:10px;padding:2px 5px}.rival-move>.query-count-row{justify-content:flex-end}.tree-scroll{scroll-padding-top:64px}.tree-entry{scroll-margin-top:64px}.tree-lanes{top:0;min-height:42px;margin:0 -10px 10px;padding:7px 3px;box-sizing:border-box}
 .tree-scroll{padding-top:0}
+/* Cover the rails and selected-node rings while rows scroll behind the header. */
+.tree-lanes{margin-left:-31px;margin-right:-31px;padding-left:21px;padding-right:21px}

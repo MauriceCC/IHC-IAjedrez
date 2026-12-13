@@ -48,7 +48,8 @@
   function opacity(){const layers=mode==='regions'?'heat':$('gh-layers').value;canvas.style.opacity=Number($('gh-opacity').value)/100;$('gh-opacity-value').textContent=$('gh-opacity').value+' %';canvas.hidden=!$('gh-visible').checked||layers==='scan';scanCanvas.hidden=!$('gh-visible').checked||layers==='heat';}
   async function render(){
    const current=++revision;scene.hidden=true;$('gh-warning').textContent='Preparando mapa…';$('gh-png').disabled=true;
-   analysis=C.analyse(session,{task:taskFilter(),view:mode==='regions'?(viewId||'all'):viewId});
+    analysis=C.analyse(session,{task:taskFilter(),view:mode==='regions'?(viewId||'all'):viewId});
+    analysis.low_quality ||= root.EyeTrackCore.calibrationAssessment(analysis.calibration_error_px,session.gaze_views?.views?.find(v=>v.id===viewId)?.viewport).low_quality;
    if(fixationSession!==session){fixations=root.GazeScanpath.estimate(C.analyse(session).points);fixationSession=session;}
    selectedFixations=mode==='regions'?[]:root.GazeScanpath.select(fixations,{view:viewId,task:taskFilter()});
    $('gh-layers').disabled=mode==='regions';

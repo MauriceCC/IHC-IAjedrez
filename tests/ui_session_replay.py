@@ -111,6 +111,13 @@ def run():
         assert page.evaluate('testDisplayTrack.readyState')=='ended'
         assert page.evaluate("!document.documentElement.classList.contains('ihc-recording-safe')")
         expect(page.locator('.sr-stage canvas')).to_have_attribute('width','640')
+        expect(page.locator('#sr-gaze-health')).to_have_attribute('data-usable','true')
+        expect(page.locator('#sr-view-history option')).not_to_have_count(1)
+        # Video and overlay share the intrinsic image rectangle at every size,
+        # even after a resize. No extra CSS letterbox offsets or stretched heat.
+        for width,height in [(1854,600),(700,1400),(1440,1000)]:
+            page.set_viewport_size({'width':width,'height':height})
+            assert page.evaluate("""()=>{const v=document.querySelector('.sr-stage video'),c=document.querySelector('.sr-stage canvas'),a=v.getBoundingClientRect(),b=c.getBoundingClientRect();return Math.abs(a.x-b.x)<1&&Math.abs(a.y-b.y)<1&&Math.abs(a.width-b.width)<1&&Math.abs(a.height-b.height)<1&&Math.abs(a.width/a.height-v.videoWidth/v.videoHeight)<.01;}""")
         page.locator('#sr-play').click()
         page.wait_for_timeout(300)
         page.locator('#sr-play').click()
@@ -124,9 +131,13 @@ def run():
         page.locator('#sr-rate').select_option('2')
         page.locator('#sr-forward').click()
         page.locator('#sr-back').click()
+        page.locator('#sr-view-history').select_option('0')
+        expect(page.locator('#sr-view-info')).to_contain_text('vistas anteriores siguen en el historial')
         for button in ['sr-original','sr-gaze-export','sr-heat-export','sr-scan-export']:
             with page.expect_download(timeout=30000) as event:
                 page.locator('#'+button).click()
+                if button!='sr-original':
+                    expect(page.locator('#sr-export-preview')).to_be_visible()
             data=Path(event.value.path()).read_bytes()
             assert len(data)>1000,(button,len(data))
             assert data[:4]==b'\x1aE\xdf\xa3'  # WebM EBML
@@ -179,6 +190,42 @@ def run():
         assert page.evaluate('IHCEvaluation.session.status')=='activa'
         page.evaluate('IHCEvaluation.close()')
         expect(page.locator('#sr-warning')).to_contain_text('interrumpida',timeout=15000)
+        page.locator('#sr-close').click()
+        # Same 52-CSS-pixel height change as the participant's CSV. The person
+        # may explicitly keep video, but invalid gaze must never become heat.
+        page.goto('http://localhost:8765/?game=entrevista&evaluation=1&record=1&pid=NO_VALID_GAZE')
+        page.wait_for_function('window.IHCEvaluation?.recorder')
+        page.evaluate("""()=>{window.EyeTracking={stop(){},get calibrationState(){return {expected:{width:innerWidth,height:innerHeight+52,dpr:1,scale:1},current:{width:innerWidth,height:innerHeight,dpr:1,scale:1},needs_recalibration:true,has_validation:true,can_recalibrate:true};}};IHCEvaluation.recorder.calibrated();}""")
+        page.locator('#recording-agree').check()
+        page.locator('#recording-share').click()
+        expect(page.locator('#recording-recalibration')).to_be_visible()
+        assert page.evaluate("IHCEvaluation.session.recording.start_t===null")
+        page.locator('#recording-without-gaze').click()
+        page.wait_for_function("IHCEvaluation.session.recording.status==='grabando'")
+        page.wait_for_timeout(500)
+        page.evaluate("""()=>{const start=IHCEvaluation.session.recording.start_t;IHCEvaluation.session.eye={gaze:Array.from({length:5},(_,i)=>({session_id:IHCEvaluation.session.id,t:start+50*i,x:100,y:100,valid:false,rostro:true,phase:'evaluation',view_id:null,invalid_reason:'viewport_cambio_requiere_recalibrar'}))};IHCEvaluation.close();}""")
+        expect(page.locator('#sr-gaze-health')).to_contain_text('5 muestras, 0 marcadas válidas')
+        expect(page.locator('#sr-gaze-health')).to_contain_text('era necesario recalibrar')
+        expect(page.locator('#sr-heat-export')).to_be_disabled()
+        expect(page.locator('#sr-gaze-export')).to_be_disabled()
+        expect(page.locator('#sr-scan-export')).to_be_disabled()
+        expect(page.locator('#sr-original')).to_be_enabled()
+        expect(page.locator('#sr-csv')).to_be_enabled()
+        assert page.evaluate('IHCEvaluation.session.eye.gaze.every(s=>s.valid===false)')
+        page.locator('#sr-close').click()
+        # No attempts left: never resume automatically or trap the participant
+        # behind the dialog when the shared track is stopped externally.
+        page.goto('http://localhost:8765/?game=entrevista&evaluation=1&record=1&pid=NO_ATTEMPTS')
+        page.wait_for_function('window.IHCEvaluation?.recorder')
+        page.evaluate("""()=>{window.EyeTracking={stop(){},get calibrationState(){return {expected:{width:innerWidth,height:innerHeight+52},current:{width:innerWidth,height:innerHeight},needs_recalibration:true,has_validation:true,can_recalibrate:false};}};IHCEvaluation.recorder.calibrated();}""")
+        page.locator('#recording-agree').check()
+        page.locator('#recording-share').click()
+        expect(page.locator('#recording-recalibration')).to_be_visible()
+        expect(page.locator('#recording-recalibrate')).to_be_disabled()
+        expect(page.locator('#recording-geometry')).to_contain_text('No quedan intentos')
+        page.evaluate('testDisplayTrack.stop();testDisplayTrack.dispatchEvent(new Event("ended"))')
+        expect(page.locator('#recording-recalibration')).to_have_count(0)
+        page.wait_for_function("IHCEvaluation.session.recording.status==='interrumpida'")
         assert not errors,errors
         browser.close()
         print('OK: consentimiento, rechazo, pestaña verificada, MediaRecorder real, pausa, captura compartida, reproducción, exportaciones y archivo/interrupción')

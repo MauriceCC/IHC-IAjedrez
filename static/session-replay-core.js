@@ -11,5 +11,13 @@
  function clampTime(time,allowed){for(const r of allowed){if(time<r.start)return r.start;if(time<=r.end)return time;}return allowed.at(-1)?.end??0;}
  function heatPoints(intervals,recording,t,view,task='all',windowMs=Infinity){const cells=new Map();for(const p of intervals){if(p.t>t)break;if(p.view_id!==view||task!=='all'&&p.task_id!==task)continue;const a=Math.max(p.t,t-windowMs),b=Math.min(p.t+p.weight_ms,t);if(b<=a)continue;for(const s of recording.segments){const ms=Math.max(0,Math.min(b,s.wall_end_t)-Math.max(a,s.wall_start_t));if(!ms)continue;const key=Math.floor(p.x/8)+':'+Math.floor(p.y/8),c=cells.get(key)||{x:Math.floor(p.x/8)*8+4,y:Math.floor(p.y/8)*8+4,weight_ms:0};c.weight_ms+=ms;cells.set(key,c);}}return [...cells.values()];}
  function mime(MediaRecorder){for(const type of ['video/webm;codecs=vp8','video/webm','video/mp4;codecs=avc1.42E01E','video/mp4'])if(MediaRecorder.isTypeSupported(type))return type;return '';}
- return {mediaToWall,wallToMedia,project,lastIndex,gazeAt,trail,ranges,clampTime,heatPoints,mime};
+ function gazeDiagnostics(session,intervals=[],allowed=ranges(session)){
+  const rows=(session.eye?.gaze||[]).filter(s=>s.session_id===session.id),recording=session.recording,reasons={};let valid=0,mapped=0,attention=0;
+  const views=new Set((session.gaze_views?.views||[]).map(v=>v.id)),selected=ms=>ms!==null&&allowed.some(r=>ms>=r.start*1000&&ms<=r.end*1000);
+  for(const s of rows){if(s.valid===true){valid++;if(s.rostro===true&&s.phase==='evaluation'&&views.has(s.view_id)&&Number.isFinite(s.x)&&Number.isFinite(s.y)&&selected(wallToMedia(recording,s.t)))mapped++;}else{const reason=s.invalid_reason||'sin_motivo_registrado';reasons[reason]=(reasons[reason]||0)+1;}}
+  for(const p of intervals)for(const s of recording.segments)for(const r of allowed){const a=Math.max(p.t,s.wall_start_t,s.wall_start_t+r.start*1000-s.media_start_ms),b=Math.min(p.t+p.weight_ms,s.wall_end_t,s.wall_start_t+r.end*1000-s.media_start_ms);if(b>a)attention+=b-a;}
+  return {total_samples:rows.length,valid_samples:valid,mapped_valid_samples:mapped,recorded_attention_ms:attention,invalid_reasons:reasons,main_invalid_reason:Object.entries(reasons).sort((a,b)=>b[1]-a[1])[0]?.[0]||null};
+ }
+ function viewTimeline(session){const known=new Set((session.gaze_views?.views||[]).map(v=>v.id)),out=[];for(const s of session.eye?.gaze||[]){if(s.session_id!==session.id||s.phase!=='evaluation')continue;const ms=wallToMedia(session.recording,s.t);if(ms===null||!known.has(s.view_id)||out.at(-1)?.view_id===s.view_id)continue;out.push({view_id:s.view_id,media_ms:ms});}return out;}
+ return {mediaToWall,wallToMedia,project,lastIndex,gazeAt,trail,ranges,clampTime,heatPoints,mime,gazeDiagnostics,viewTimeline};
 });

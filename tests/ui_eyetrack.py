@@ -144,11 +144,12 @@ def run():
 
         # Failed validation keeps the warning and exposes per-point diagnostics.
         page.goto(url)
-        page.evaluate("window.predictionBias=1000")
+        page.evaluate("window.predictionBias=206")
         page.locator('[data-choice="yes"]').click()
         expect(page.locator(".et-cal")).to_be_visible()
         calibrate(low_quality=True)
-        assert page.evaluate("window.__studyExport().calibracion.error_calibracion_px") > 900
+        assert 200 < page.evaluate("window.__studyExport().calibracion.error_calibracion_px") < 210
+        assert all(abs(point['bias_x_px']-206)<1 and abs(point['bias_y_px'])<1 for point in page.evaluate('window.__studyExport().calibracion.puntos'))
         page.locator('[data-action="continue"]').click()
         expect(page.locator("#et-state")).to_contain_text("calidad baja")
         page.locator('[data-action="stop"]').click()

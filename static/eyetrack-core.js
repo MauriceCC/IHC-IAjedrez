@@ -25,5 +25,7 @@
   return {aoi:times,sugerencias:suggestions,respuestas,calidad:{error_calibracion_px:calibration.error_calibracion_px??null,porcentaje_muestras_con_rostro:n?face/n*100:0,ventanas_no_fiables:bad.size,ventanas:windows}};
  }
  function timeOf(e){return Number.isFinite(e.t)?e.t:(Number.isFinite(Date.parse(e.timestamp))?Date.parse(e.timestamp):0);}
- const api={AOIS,classifyPoint,smooth,makeVisitTracker,qualityWindows,computeMetrics};root.EyeTrackCore=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+  // Conservative display criterion, not a claim of clinical/element precision.
+  function calibrationAssessment(error,viewport={}){const diagonal=Math.hypot(viewport.width||0,viewport.height||0),threshold=diagonal?Math.min(100,diagonal*.05):100;return {threshold_px:threshold,low_quality:!Number.isFinite(error)||error>threshold};}
+  const api={AOIS,classifyPoint,smooth,makeVisitTracker,qualityWindows,computeMetrics,calibrationAssessment};root.EyeTrackCore=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

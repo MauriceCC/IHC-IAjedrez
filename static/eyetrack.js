@@ -10,7 +10,8 @@
  const timers=new Set(),sessionEvents=[];
  const lifecycle=new AbortController();let resizeObserver=null;
  function listen(el,type,fn,options={}){el.addEventListener(type,fn,{...options,signal:lifecycle.signal});}
- window.EyeTracking={stop,setEnabled:async enabled=>{
+  function calibrationState(){const expected=session.calibrated_viewport,current={width:innerWidth,height:innerHeight,dpr:devicePixelRatio,scale:window.visualViewport?.scale||1},matches=!!expected&&Object.keys(current).every(k=>expected[k]===current[k]);return {expected:expected?{...expected}:null,current,viewport_matches:matches,has_validation:Number.isFinite(session.error_calibracion_px),needs_recalibration:!matches||!Number.isFinite(session.error_calibracion_px),can_recalibrate:!stopped&&!calibrating&&session.intentos<3,calibrating,stopped};}
+  window.EyeTracking={stop,recalibrate,get calibrationState(){return calibrationState();},setEnabled:async enabled=>{
   if(stopped)throw Error('El seguimiento de mirada fue detenido definitivamente. Inicia otra sesión recargando.');
   if(!enabled&&calibrating)return false;
   if(enabled){if(!webgazer&&!document.querySelector('.et-overlay'))consent();stream?.getTracks().forEach(t=>t.enabled=true);await webgazer?.resume();trackingActive=!!session.inicio_tarea_t;setStatus(trackingActive?'Seguimiento activo':'Esperando consentimiento o calibración');}
@@ -26,6 +27,8 @@
    updateRects();if('ResizeObserver'in window){resizeObserver=new ResizeObserver(updateRects);aoiElements.forEach(e=>resizeObserver.observe(e));}listen(window,'resize',updateRects);listen(window,'scroll',updateRects,{capture:true});const rectObserver=new MutationObserver(updateRects);for(const id of ['results','tree']){const el=document.getElementById(id);if(el)rectObserver.observe(el,{childList:true,subtree:true,attributes:true});}
   function overlay(content,className='et-overlay'){const el=document.createElement('div');el.className=className;el.innerHTML=content;const evaluationPanel=document.getElementById('evaluation-panel');(evaluationPanel?.open&&className==='et-overlay'?evaluationPanel:document.body).append(el);return el;}
   function setStatus(value){status=value;document.getElementById('et-state')?.replaceChildren(value);}
+  function viewportAlert(message){let notice=document.getElementById('et-viewport-alert');if(!message){notice?.remove();return;}if(!notice){notice=document.createElement('aside');notice.id='et-viewport-alert';notice.dataset.evaluationUi='';notice.setAttribute('role','alert');Object.assign(notice.style,{position:'fixed',left:'12px',bottom:'12px',zIndex:'99999',maxWidth:'480px',padding:'12px',background:'#fff5df',color:'#713809',border:'2px solid #b66c00',borderRadius:'8px',font:'14px/1.4 system-ui'});notice.innerHTML='<strong>Mirada no válida: cambió la pantalla</strong><p></p><button type="button">Recalibrar mirada</button>';notice.querySelector('button').onclick=()=>recalibrate();document.body.append(notice);}notice.querySelector('p').textContent=message;notice.querySelector('button').disabled=!calibrationState().can_recalibrate;}
+  lifecycle.signal.addEventListener('abort',()=>viewportAlert(''),{once:true});
   function unavailable(err){const reason=err?.message||err?.name||String(err),messages={NotAllowedError:'Permiso de cámara denegado. Permite la cámara en el navegador y recarga la página.',NotFoundError:'No se encontró una cámara. Conecta una y recarga la página.',NotReadableError:'No se pudo abrir la cámara. Cierra otras aplicaciones que la utilicen y recarga la página.'};event('eyetrack_unavailable',{motivo:reason});setStatus('Seguimiento no disponible');showDebug();const modal=overlay('<section class="et-card"><h1>No se pudo iniciar el seguimiento</h1><p></p><div class="et-actions"><button>Continuar sin cámara</button></div></section>');modal.querySelector('p').textContent=messages[err?.name]||`No se pudo iniciar WebGazer (${reason}). Usa localhost o HTTPS y comprueba los recursos locales y los permisos de cámara.`;modal.querySelector('button').onclick=()=>modal.remove();}
    function showDebug(){if(document.querySelector('.et-debug'))return;const panel=document.createElement('div');panel.className='et-debug';panel.innerHTML='<strong>Eye tracking</strong><span id="et-state"></span>'+(debug?'<button data-action="json">Descargar sesión (JSON)</button><button data-action="csv">Descargar mirada (CSV)</button>':'')+'<button data-action="stop">Detener cámara / seguimiento</button>';panel.querySelector('#et-state').textContent=status;panel.onclick=e=>{if(e.target.dataset.action==='json')download(JSON.stringify(exportSession(),null,2),`estudio_${safe(pid)}_${new Date().toISOString().slice(0,10)}.json`,'application/json');if(e.target.dataset.action==='csv')download('t,x,y,aoi,rostro\n'+window.__gazeLog.map(x=>[x.t,x.x,x.y,x.aoi,x.rostro].join(',')).join('\n'),`mirada_${safe(pid)}.csv`,'text/csv');if(e.target.dataset.action==='stop')stop();};(document.getElementById('ev-eye-tools')||document.body).append(panel);}
  function safe(s){return String(s).replace(/[^a-z0-9_-]/gi,'_');}function download(data,name,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);}
@@ -43,7 +46,7 @@
     const vp=session.calibrated_viewport,viewportValid=!vp||(vp.width===innerWidth&&vp.height===innerHeight&&vp.dpr===devicePixelRatio&&vp.scale===(window.visualViewport?.scale||1));
     const valid=inside&&context.context_valid!==false&&Number.isFinite(session.error_calibracion_px)&&viewportValid;
     const viewportNotice=context.context_reason==='viewport_visual_no_admitido'?'Restaura el zoom visual/pinch antes de continuar; usa zoom del navegador y recalibra.':!viewportValid?'Cambió el viewport/zoom: recalibra con Ctrl+Shift+K.':'';
-    if(viewportNotice!==viewportWarning){viewportWarning=viewportNotice;setStatus(viewportNotice||`Seguimiento activo · calidad ${session.calidad}`);}
+    if(viewportNotice!==viewportWarning){viewportWarning=viewportNotice;setStatus(viewportNotice||`Seguimiento activo · calidad ${session.calidad}`);viewportAlert(viewportNotice);}
     const sm=inside?core.smooth(smoothed,data):{point:null,samples:[]};smoothed=sm.samples;
     if(context.context_valid&&sm.point)Object.assign(context,window.IHCEvaluation?.gazeContext?.locate(sm.point)||{});
     const aoi=valid?(context.aoi||core.classifyPoint(sm.point,rects,margin)):null;
@@ -101,7 +104,8 @@
        const values=activeValidation||[];
        const error=values.length?values.reduce((s,v)=>s+Math.hypot(v.x-x*innerWidth,v.y-y*innerHeight),0)/values.length:Infinity;
        errors.push(error);
-       session.validacion_puntos.push({punto:index+1,x:x*innerWidth,y:y*innerHeight,muestras:values.length,error_px:Number.isFinite(error)?error:null});
+       const mean_x=values.length?values.reduce((s,v)=>s+v.x,0)/values.length:null,mean_y=values.length?values.reduce((s,v)=>s+v.y,0)/values.length:null;
+       session.validacion_puntos.push({punto:index+1,x:x*innerWidth,y:y*innerHeight,muestras:values.length,error_px:Number.isFinite(error)?error:null,mean_x,mean_y,bias_x_px:mean_x===null?null:mean_x-x*innerWidth,bias_y_px:mean_y===null?null:mean_y-y*innerHeight});
        activeValidation=null;index++;
        if(index===pts.length){modal.remove();resolve(errors);}else place();
       },calibrationTiming.medicion_ms);
@@ -122,7 +126,8 @@
    calibrating=true;trackingActive=false;segment++;closeVisit();smoothed=[];session.intentos++;
    const activeRun=window.IHCEvaluation?.activeRun;if(activeRun)activeRun.interruptions.push({reason:'eye_calibration',t:clock()});
    try{
-    await window.IHCEvaluation?.recorder?.pauseForCalibration();if(stopped)return;
+      await window.IHCEvaluation?.recorder?.pauseForCalibration();if(stopped)return;viewportAlert('');
+     const calibrationViewport={width:innerWidth,height:innerHeight,dpr:devicePixelRatio,scale:window.visualViewport?.scale||1};
     // The fixed camera preview overlaps the lower-right target. Hide only the
     // preview during both point runs; the camera and predictions remain active.
     setStatus('Calibrando…');webgazer.removeMouseEventListeners();webgazer.showVideoPreview(false);
@@ -130,11 +135,13 @@
     const errors=await pointRun(true);if(stopped)return;
     calibrationErrors=errors;const mean=errors.length?errors.reduce((a,b)=>a+b,0)/errors.length:Infinity;
     session.error_calibracion_px=Number.isFinite(mean)?mean:null;
-     event('eyetrack_calibrated',{error_px:session.error_calibracion_px,intento:session.intentos,errores_por_punto:errors.map(e=>Number.isFinite(e)?e:null),puntos:session.validacion_puntos,tiempos:{...calibrationTiming}});
-    if(mean>Math.hypot(innerWidth,innerHeight)*.15){session.calidad='baja';webgazer.showVideoPreview(false);const again=await qualityPrompt();if(stopped)return;if(again&&session.intentos<3){calibrating=false;return calibrate();}}else session.calidad='alta';
-     session.calibrated_viewport={width:innerWidth,height:innerHeight,dpr:devicePixelRatio,scale:window.visualViewport?.scale||1};
-     session.viewport={innerWidth,innerHeight,devicePixelRatio};
-     webgazer.showVideoPreview(debug&&!window.IHCEvaluation);session.inicio_tarea_t??=clock();prevT=clock();trackingActive=true;window.IHCEvaluation?.eyeState(true);setStatus(`Seguimiento activo · calidad ${session.calidad}`);showDebug();
+      event('eyetrack_calibrated',{error_px:session.error_calibracion_px,intento:session.intentos,viewport:calibrationViewport,errores_por_punto:errors.map(e=>Number.isFinite(e)?e:null),puntos:session.validacion_puntos,tiempos:{...calibrationTiming}});
+     session.criterio_calibracion=core.calibrationAssessment(mean,{width:innerWidth,height:innerHeight});
+     if(session.criterio_calibracion.low_quality){session.calidad='baja';webgazer.showVideoPreview(false);const again=await qualityPrompt();if(stopped)return;if(again&&session.intentos<3){calibrating=false;return calibrate();}}else session.calidad='alta';
+      session.calibrated_viewport=calibrationViewport;
+      session.viewport={innerWidth,innerHeight,devicePixelRatio};
+      viewportWarning='';viewportAlert('');
+     webgazer.showVideoPreview(debug&&!window.IHCEvaluation);session.inicio_tarea_t??=clock();prevT=clock();trackingActive=true;window.IHCEvaluation?.eyeState(true);setStatus(`Seguimiento activo · calidad ${session.calidad} · error ${Number.isFinite(mean)?Math.round(mean)+' px':'desconocido'}`);showDebug();
      if(debug&&!document.querySelector('.et-calibration-report')){const button=document.createElement('button');button.className='et-calibration-report';button.textContent='Ver calibración por punto';button.onclick=showCalibrationReport;document.querySelector('.et-debug').append(button);}
      if(!persistenceStarted){timers.add(setInterval(persist,10000));persistenceStarted=true;}
      await window.IHCEvaluation?.recorder?.calibrated();
@@ -146,8 +153,8 @@
    return `<h2>Error por punto</h2><ul class="et-point-errors">${rows}</ul><p>Menor error es mejor. Si un punto no tiene predicciones, revisa la iluminación y la posición de la cámara. El umbral es orientativo: no garantiza precisión en elementos pequeños.</p>`;
   }
   function showCalibrationReport(){const modal=overlay(`<section class="et-card"><h1>Resultado de calibración</h1>${calibrationDetails()}<div class="et-actions"><button>Cerrar</button></div></section>`);modal.querySelector('button').onclick=()=>modal.remove();}
-  function qualityPrompt(){return new Promise(resolve=>{const modal=overlay(`<section class="et-card"><h1>La calibración no fue buena</h1><p>Error medio: ${Number.isFinite(session.error_calibracion_px)?Math.round(session.error_calibracion_px)+' px':'sin predicciones'}; umbral ${Math.round(Math.hypot(innerWidth,innerHeight)*.15)} px. Puedes recalibrar (máximo 3 intentos) o continuar con calidad baja.</p>${calibrationDetails()}<div class="et-actions"><button data-action="again" ${session.intentos>=3?'disabled':''}>Recalibrar</button><button class="secondary" data-action="continue">Continuar</button></div></section>`);modal.onclick=e=>{if(e.target.dataset.action){if(e.target.dataset.action==='again')session.calidad='baja';modal.remove();resolve(e.target.dataset.action==='again'&&session.intentos<3);}};});}
-  async function recalibrate(){if(!webgazer||stopped||calibrating)return;if(session.intentos>=3){setStatus('Se alcanzó el máximo de 3 calibraciones.');return;}try{await calibrate();}catch(err){stop();unavailable(err);}}
+   function qualityPrompt(){return new Promise(resolve=>{const modal=overlay(`<section class="et-card"><h1>La calibración no fue buena</h1><p>Error medio: ${Number.isFinite(session.error_calibracion_px)?Math.round(session.error_calibracion_px)+' px':'sin predicciones'}; umbral orientativo ${Math.round(session.criterio_calibracion.threshold_px)} px (5 % de la diagonal, máximo 100 px). No permite afirmar qué casilla o línea de texto miraste. Ajusta iluminación y cámara y mantén la cabeza estable. Puedes recalibrar (máximo 3 intentos) o continuar explícitamente con calidad baja.</p>${calibrationDetails()}<div class="et-actions"><button data-action="again" ${session.intentos>=3?'disabled':''}>Recalibrar</button><button class="secondary" data-action="continue">Continuar</button></div></section>`);modal.onclick=e=>{if(e.target.dataset.action){if(e.target.dataset.action==='again')session.calidad='baja';modal.remove();resolve(e.target.dataset.action==='again'&&session.intentos<3);}};});}
+  async function recalibrate(){const guard=document.querySelector('#recording-recalibration #recording-recalibrate:not(:disabled)');if(guard){guard.click();return false;}if(!webgazer||stopped||calibrating)return false;if(session.intentos>=3){setStatus('Se alcanzó el máximo de 3 calibraciones.');return false;}try{await calibrate();return !calibrationState().needs_recalibration&&!stopped;}catch(err){stop();unavailable(err);return false;}}
     function stop(){if(stopped)return;stopped=true;trackingActive=false;session.fin_t=clock();closeVisit();const current=stream||videoElement()?.srcObject;current?.getTracks?.().forEach(t=>t.stop());try{webgazer?.removeMouseEventListeners();webgazer?.end();}catch{}document.getElementById(videoId)?.remove();videoElement()?.remove();for(const timer of timers)clearInterval(timer);timers.clear();lifecycle.abort();resizeObserver?.disconnect();rectObserver.disconnect();document.querySelectorAll('.et-cal,.et-overlay,.et-aoi-box,.et-heat').forEach(el=>el.remove());event('eyetrack_stopped');window.IHCEvaluation?.eyeState(false);setStatus('Seguimiento detenido · cámara apagada');if(session.intentos||window.__gazeLog.length)persist();}
   listen(window,'beforeunload',stop);listen(window,'pagehide',stop);listen(document,'keydown',e=>{if(e.ctrlKey&&e.shiftKey&&e.key.toLowerCase()==='k'){e.preventDefault();recalibrate();}});listen(document,'visibilitychange',()=>{if(document.visibilityState!=='visible'){segment++;smoothed=[];closeVisit();}});listen(window,'blur',()=>{segment++;smoothed=[];closeVisit();});
  consent();
