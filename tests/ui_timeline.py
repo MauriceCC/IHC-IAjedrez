@@ -64,13 +64,12 @@ def run():
         page.keyboard.press('Enter')
         expect(page.locator('#step-ask-2-0')).to_be_focused()
         page.locator('#step-ask-2-0').fill('¿Y por qué?')
-        page.locator('#deepen-2-1').click()
-        page.locator('#step-ask-2-1').fill('¿Qué alternativa era mejor?')
+        expect(page.locator('#t-2 [data-deepen]')).to_have_count(1)
+        expect(page.locator('#t-2 .step-ask-form')).to_have_count(1)
 
-        # Re-render after moving elsewhere must preserve both independent drafts.
+        # Re-render preserves the single question draft; branches remain independent.
         page.locator('#last').click()
         expect(page.locator('#step-ask-2-0')).to_have_value('¿Y por qué?')
-        expect(page.locator('#step-ask-2-1')).to_have_value('¿Qué alternativa era mejor?')
         page.locator('#step-send-2-0').click()
         expect(page.locator('#branch-1')).to_be_visible()
         assert page.evaluate('stepChats[0].answer.target_ply') == 31
@@ -79,7 +78,8 @@ def run():
         expect(page.locator('#branch-1')).to_have_attribute('open', '')
         page.locator('#branch-1 > summary').click()
         expect(page.locator('#branch-1')).not_to_have_attribute('open', '')
-        page.locator('#step-send-2-1').click()
+        page.locator('#step-ask-2-0').fill('¿Qué alternativa era mejor?')
+        page.locator('#step-send-2-0').click()
         expect(page.locator('#branch-2')).to_be_visible()
         expect(page.locator('.explanation-branch .explanation-branch')).to_have_count(0)
         expect(page.locator('#step-ask-2-0')).to_have_value('')
@@ -100,7 +100,7 @@ def run():
         expect(page.locator('#branch-2')).to_be_visible()
 
         page.locator('#tree [data-thread="2"]').click()
-        for index in (0, 1):
+        for index in (0,):
             if page.locator(f'#deepen-2-{index}').get_attribute('aria-expanded') == 'true':
                 page.locator(f'#deepen-2-{index}').click()
         page.screenshot(path=str(OUT/'iajedrez-timeline-desktop.png'))
