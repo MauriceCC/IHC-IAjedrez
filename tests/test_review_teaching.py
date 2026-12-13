@@ -17,6 +17,35 @@ def test_teaching_rejects_a_move_without_evidence():
     with TestClient(app) as client:
         assert client.post('/api/review/teaching?game=entrevista',json={'question':'Explica','ply':0}).status_code==422
 
+def test_e4_causal_explanation_removes_defender_before_pawn_fork():
+    with TestClient(app) as client:
+        data=client.post('/api/review/teaching?game=entrevista',json={'question':'Por qué','ply':31}).json()
+        assert all(text in data['idea'] for text in ['Txc3','caballo de c3','Cxe4','ataque doble','alfil de d3','caballo de f3'])
+        assert 'dxe4 no es una captura legal inmediata' in data['alternative']
+        for text in (data['idea'],data['alternative']):
+            assert 'lleva tu' not in text and 'Compara ese recurso' not in text and 'ocupa e4' not in text
+        assert data['evidence']['played']['net_white_delta']==-1
+        assert data['evidence']['alternative']['net_white_delta']==0
+        assert data['evidence']['defender_removal']['recapture_san']=='Cxe4'
+
+def test_te2_does_not_claim_a_queen_is_forced_lost_at_truncated_pv():
+    with TestClient(app) as client:
+        data=client.post('/api/review/teaching?game=entrevista',json={'question':'Por qué','ply':41}).json()
+        assert data['same'] and 'no se considera un error' in data['idea']
+        assert 'proteger' in data['idea'] and 'lleva tu' not in data['idea']
+        assert 'Txc2' in data['evidence']['played']['recaptures_at_cutoff']
+        assert 'provisional' in data['material_summary']
+
+def test_line_evidence_en_passant_promotion_and_illegal_line():
+    import chess, chess_evidence, pytest
+    ep=chess.Board('4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1')
+    result=chess_evidence.line_evidence(ep,['e5d6'])
+    assert result['events'][0]['captured']['square']=='d5'
+    assert result['material_delta']=={'white':0,'black':-1}
+    promotion=chess.Board('4k3/P7/8/8/8/8/8/7K w - - 0 1')
+    assert chess_evidence.line_evidence(promotion,['a7a8q'])['material_delta']['white']==8
+    with pytest.raises(ValueError):chess_evidence.line_evidence(ep,['e5e8'])
+
 def test_followups_add_facts_then_offer_questions_without_repeating():
     import review_teaching
     with TestClient(app) as client:

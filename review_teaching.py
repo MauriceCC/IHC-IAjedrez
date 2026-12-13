@@ -3,6 +3,7 @@ import chess
 import review
 import re
 import unicodedata
+import chess_evidence as evidence
 
 PIECES = {chess.PAWN:'peón', chess.KNIGHT:'caballo', chess.BISHOP:'alfil', chess.ROOK:'torre', chess.QUEEN:'dama', chess.KING:'rey'}
 
@@ -29,30 +30,54 @@ def move_fact(board, uci):
     return dict(san=san, detail=detail, origin=origin, target=target, piece=PIECES[piece.piece_type])
 
 def explain(game, row):
-    board = review.board_for(game['moves'][:row['ply']-1])
-    actual = move_fact(board, row['move'])
-    best_uci = row['best']['pv'][0] if row['best']['pv'] else row['move']
-    best = move_fact(board, best_uci)
-    same = best_uci == row['move']
-    idea = f'{actual["san"]} {actual["detail"]}. '
-    after = board.copy(); after.push_uci(row['move'])
-    reply = None
-    if len(row['played']['pv']) > 1:
-        reply = move_fact(after, row['played']['pv'][1])
-        # "tu" in move_fact is relative to the mover, not to the participant.
-        reply['detail'] = reply['detail'].replace('tu ', 'su ').replace('rey rival','rey de quien hizo la jugada consultada')
+    board=review.board_for(game['moves'][:row['ply']-1]);owner=board.turn
+    actual=move_fact(board,row['move']);best_uci=row['best']['pv'][0] if row['best']['pv'] else row['move'];best=move_fact(board,best_uci)
+    same=best_uci==row['move'];after=board.copy();after.push_uci(row['move']);candidate=board.copy();candidate.push_uci(best_uci)
+    played=evidence.line_evidence(board,row['played']['pv']);alternative_line=evidence.line_evidence(board,row['best']['pv'])
+    changes=evidence.position_changes(board,after,owner);removal=evidence.defender_removal(after,played)
+    reply=move_fact(after,row['played']['pv'][1]) if len(row['played']['pv'])>1 else None
+    def targets(items): return ' y '.join(evidence.describe(p) for p in items[:2])
+    best_defences=[evidence.piece(candidate,s) for s in candidate.attacks(chess.Move.from_uci(best_uci).to_square) if candidate.piece_at(s) and candidate.piece_at(s).color==owner and candidate.piece_at(s).piece_type!=chess.KING]
+    old_attacks=board.attacks(chess.Move.from_uci(best_uci).from_square)
+    gained_defences=[p for p in best_defences if chess.parse_square(p['square']) not in old_attacks]
     if same:
-        idea += 'Coincide con la primera candidata del motor; este análisis no señala una alternativa superior.'
-    elif reply:
-        idea += f'La respuesta calculada del rival es {reply["san"]}: {reply["detail"]}. Compara ese recurso con lo que permite la alternativa.'
+        idea=f'{actual["san"]} no se considera un error en esta comparación: coincide con la primera candidata del motor.'
+        if gained_defences: idea+=f' Su efecto útil es proteger {targets(gained_defences)}; por eso no se trata solo de una maniobra sin objetivo.'
+        alternative='No hay una alternativa distinta mejor puntuada en esta búsqueda; atribuirle una pérdida táctica a esta jugada contradiría la evidencia disponible.'
+    elif removal:
+        idea=f'La ruptura permite eliminar un defensor: {removal["removal_san"]} suprime {evidence.describe(removal["defender"])}, que podía responder {removal["recapture_san"]} a …{removal["fork_san"]}. '
+        idea+=f'En la línea {" ".join(removal["line_prefix"])}, el peón crea un ataque doble contra {targets(removal["fork_targets"])}; sin ese defensor, no existe la misma recaptura para resolverlo.'
+        hypothetical=candidate.copy();fork_uci=next(e['uci'] for e in played['events'] if e['san']==removal['fork_san'])
+        alternative=(f'{best["san"]} evita ofrecer esa misma ruptura: …{removal["fork_san"]} no es una captura legal inmediata en su posición y el defensor no se entrega mediante la misma secuencia.' if chess.Move.from_uci(fork_uci) not in hypothetical.legal_moves else f'{best["san"]} conserva una posición distinta para afrontar el ataque doble; la secuencia que elimina al defensor no puede trasladarse sin más a esta variante.')
+    elif len(played['events'])>1 and len(played['events'][1]['fork_targets'])>=2:
+        event=played['events'][1];idea=f'{event["san"]} crea un ataque doble contra {targets(event["fork_targets"])}. La jugada real obliga a atender dos amenazas a la vez, no solo una captura aislada.'
+        alternative=f'{best["san"]} cambia esa exposición: el mismo ataque doble no está demostrado en la continuación alternativa, que tiene su propia respuesta del rival.'
+    elif changes['newly_attacked_undefended']:
+        exposed=changes['newly_attacked_undefended'];idea=f'Queda expuesto {evidence.describe(exposed[0])}, atacado y sin defensor en el mapa de la posición. Esa desprotección permite al rival buscar una captura sin una recaptura directa.'
+        alternative=f'{best["san"]} evita esa misma desprotección inmediata.' if not evidence.position_changes(board,candidate,owner)['newly_attacked_undefended'] else f'{best["san"]} reduce el coste en la continuación calculada, aunque no elimina todas las amenazas.'
     else:
-        idea += 'La comparación disponible favorece otra posición, pero no permite atribuir la diferencia a una táctica concreta.'
-    alternative = ('No hay una alternativa distinta mejor puntuada en esta búsqueda.' if same else
-                   f'{best["san"]} {best["detail"]}. Es la candidata preferida en la comparación desde esta misma posición; recorre su línea para comprobar la respuesta del rival.')
-    evaluation = f'Dato del motor, desde blancas: {review.score_text(row["played"])} con {actual["san"]}; {review.score_text(row["best"])} con {best["san"]}.'
-    return dict(idea=idea, alternative=alternative, evaluation=evaluation, classification=row['kind'],
-                actual=actual, best=best, reply=reply, same=same,
-                limits='El motor compara algunas continuaciones; puede haber otras buenas opciones. No todas las respuestas mostradas son obligatorias.')
+        # A concrete control difference is evidence, not a made-up unique cause.
+        move=chess.Move.from_uci(best_uci);controlled=candidate.attacks(move.to_square);central=(controlled&~board.attacks(move.from_square))&chess.SquareSet([chess.D4,chess.E4,chess.D5,chess.E5])
+        if central:
+            squares=', '.join(chess.square_name(s) for s in central)
+            idea=f'Una diferencia verificable está en la presión sobre el centro: la alternativa disputa {squares}, mientras que la jugada real no activa esa misma presión con la pieza candidata. La ventaja calculada es posicional; no se ha demostrado una pérdida forzada de material.'
+            alternative=f'{best["san"]} añade esa presión sobre el centro y obliga al rival a tenerla en cuenta; la línea real y la alternativa no plantean los mismos problemas al oponente.'
+        elif len(played['events'])>1 and played['events'][1]['captured']:
+            victim=played['events'][1]['captured'];idea=f'El recurso {played["events"][1]["san"]} permite al rival capturar {evidence.describe(victim)}. El coste de esa amenaza se comprueba en el balance de la línea, no se deduce solo de la puntuación.'
+            alternative=f'{best["san"]} ofrece otra continuación frente a esa amenaza; los balances de ambas líneas se muestran por separado, sin atribuir una ganancia material que no esté demostrada.'
+        else:
+            idea='La comparación detecta una desventaja de posición, pero los datos guardados no bastan para atribuirla con rigor a una pieza perdida o a una debilidad concreta. No hay una causa táctica única demostrada que deba inventarse.'
+            alternative=f'{best["san"]} es la opción mejor puntuada disponible; falta evidencia causal más profunda para afirmar qué debilidad concreta corrige.'
+    sign=1 if owner else -1
+    a=played['net_white_delta']*sign;b=alternative_line['net_white_delta']*sign
+    def balance(value): return f'{value:+g} {"punto" if abs(value)==1 else "puntos"}' if value else '0 puntos'
+    material_text=f'En los finales de las líneas guardadas, el cambio de balance material de tu bando es {balance(a)} con {actual["san"]} y {balance(b)} con {best["san"]}; no son evaluaciones en peones del motor ni ganancias forzadas.'
+    if played['recaptures_at_cutoff'] or alternative_line['recaptures_at_cutoff']:
+        material_text+=' Hay una recaptura legal al corte de al menos una línea: el balance final es provisional.'
+    evaluation=f'Dato del motor, desde blancas: {review.score_text(row["played"])} con {actual["san"]}; {review.score_text(row["best"])} con {best["san"]}.'
+    return dict(version=2,idea=idea,alternative=alternative,evaluation=evaluation,material_summary=material_text,classification=row['kind'],actual=actual,best=best,reply=reply,same=same,
+                evidence=dict(played=played,alternative=alternative_line,changes=changes,defender_removal=removal,material_values=evidence.VALUES),
+                limits='Las variantes son cortas y no prueban juego forzado. El mapa de ataques es geométrico y puede incluir piezas clavadas; el balance de material no equivale a la evaluación del motor.')
 
 def tokens(text):
     return re.findall(r'\w+', ''.join(c for c in unicodedata.normalize('NFD',text.lower()) if not unicodedata.combining(c)))
@@ -81,8 +106,12 @@ def followup(game, row, question, ancestors):
         replay=board.copy();first=[]
         for uci in best[:2]:
             first.append(review.spanish(replay.san(chess.Move.from_uci(uci))));replay.push_uci(uci)
-        next_move=move_fact(replay,best[2])
-        candidates.insert(0,('Un paso más en el plan',f'En la variante de ejemplo, tras {" y ".join(first)}, el siguiente paso de tu bando es {next_move["san"]}: {next_move["detail"]}. Prueba esa secuencia en el tablero; describe esta línea, no un plan obligatorio.'))
+        event=evidence.line_evidence(replay,best[2:3])['events'][0]
+        effect=(f'captura {evidence.describe(event["captured"])}' if event['captured'] else
+                'obliga al rival a resolver un jaque' if event['check'] else
+                'crea un ataque doble sobre '+' y '.join(evidence.describe(p) for p in event['fork_targets'][:2]) if len(event['fork_targets'])>=2 else None)
+        if effect:
+            candidates.insert(0,('Un paso más en el plan',f'En la variante de ejemplo, tras {" y ".join(first)}, {event["san"]} {effect}. Esta consecuencia pertenece a la línea calculada; no implica que todas las respuestas sean obligatorias.'))
     captures=[review.spanish(after.san(m)) for m in after.legal_moves if after.is_capture(m)]
     if captures:
         candidates.append(('Recursos que puede explorar el rival',f'En la posición que dejas, el rival dispone de estas capturas legales: {", ".join(captures[:4])}. Ser legales no las convierte automáticamente en buenas: antes de hacer una jugada tranquila, comprueba qué cambiaría con cada captura.'))

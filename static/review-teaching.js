@@ -6,7 +6,7 @@
   const sections=[
    {id:'consequences',kind:'consequences',title:'Qué cambia en la posición',paragraphs:[clarification+teaching.idea]},
    {id:'alternative',kind:'alternative',title:'Mejor alternativa y por qué',paragraphs:[teaching.alternative]},
-   {id:'evaluation',kind:'evaluation',title:'Evaluación como referencia',paragraphs:[teaching.evaluation]},
+   {id:'evaluation',kind:'evaluation',title:'Evaluación como referencia',paragraphs:[teaching.evaluation,teaching.material_summary].filter(Boolean)},
    {id:'continuation',kind:'continuation',title:'Compruébalo en el tablero',paragraphs:['Abre una línea y usa ‹ › para avanzar jugada por jugada; Esc vuelve a la explicación.']}
   ];
   return {...answer,original_paragraphs:answer.original_paragraphs||answer.paragraphs,paragraphs:sections.flatMap(s=>s.paragraphs),sections,limits:teaching.limits,teaching};
