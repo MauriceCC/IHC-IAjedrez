@@ -83,5 +83,6 @@ function boardArrows(){
   const path=knight?`M${x1},${y1} L${x1},${y2} L${x2},${y2}`:`M${x1},${y1} L${x2},${y2}`;
   return `<defs><marker id="${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="3" markerHeight="3" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10Z" fill="${color}"/></marker></defs><path data-arrow="${id}" d="${path}" fill="none" stroke="${color}" stroke-width="12" stroke-linecap="round" opacity=".85" ${dashed?'stroke-dasharray="18 12"':''} marker-end="url(#${id})"/>`;
  };
- return `<svg class="board-arrows" viewBox="0 0 800 800" aria-hidden="true">${arrow(previous,comparison?'#d04b27':'#185bd5','played-arrow',false)}${next!==previous?arrow(next,comparison?'#14865b':'#ce6324','reply-arrow',true):''}</svg>`;
+ const opponent=comparison?game.moves[state.explaining]:null;
+ return `<svg class="board-arrows" viewBox="0 0 800 800" aria-hidden="true">${arrow(previous,comparison?'#d04b27':'#185bd5','played-arrow',false)}${next!==previous?arrow(next,comparison?'#14865b':'#ce6324','reply-arrow',true):''}${opponent?arrow(opponent,'#8b193f','opponent-arrow',false):''}</svg>`;
 }

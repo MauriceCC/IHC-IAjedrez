@@ -46,6 +46,17 @@ def test_line_evidence_en_passant_promotion_and_illegal_line():
     assert chess_evidence.line_evidence(promotion,['a7a8q'])['material_delta']['white']==8
     with pytest.raises(ValueError):chess_evidence.line_evidence(ep,['e5e8'])
 
+def test_real_reply_is_not_conflated_with_engine_reply():
+    with TestClient(app) as client:
+        data=client.post('/api/review/teaching?game=entrevista',json={'question':'Por qué','ply':31}).json()
+        assert data['actual_reply']['uci']=='d5e4' and data['actual_reply']['san']=='dxe4'
+        assert data['reply']['san']=='Txc3' and data['actual_reply']['differs_from_engine']
+        assert 'En la partida tu rival jugó dxe4' in data['reply_comparison']
+        assert 'ataque doble' in data['reply_comparison'] and 'Cxe4' in data['reply_comparison']
+        same=client.post('/api/review/teaching?game=entrevista',json={'question':'Por qué','ply':89}).json()
+        assert not same['actual_reply']['differs_from_engine']
+        assert 'también jugó Cxc7' in same['reply_comparison']
+
 def test_followups_add_facts_then_offer_questions_without_repeating():
     import review_teaching
     with TestClient(app) as client:

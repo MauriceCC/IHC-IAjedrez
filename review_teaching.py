@@ -75,9 +75,27 @@ def explain(game, row):
     if played['recaptures_at_cutoff'] or alternative_line['recaptures_at_cutoff']:
         material_text+=' Hay una recaptura legal al corte de al menos una línea: el balance final es provisional.'
     evaluation=f'Dato del motor, desde blancas: {review.score_text(row["played"])} con {actual["san"]}; {review.score_text(row["best"])} con {best["san"]}.'
+    actual_reply=None;reply_comparison=None
+    if row['ply']<len(game['moves']):
+        uci=game['moves'][row['ply']];event=evidence.line_evidence(after,[uci])['events'][0]
+        effects=[]
+        if event['captured']:effects.append('captura '+evidence.describe(event['captured']))
+        if len(event['fork_targets'])>=2:effects.append('crea un ataque doble contra '+targets(event['fork_targets']))
+        if event['check']:effects.append('obliga a responder a un jaque')
+        effect=' y '.join(effects) if effects else 'no captura material ni da jaque de inmediato; no hay una ganancia material inmediata que atribuirle'
+        actual_reply=dict(uci=uci,san=event['san'],effect=effect,captured=event['captured'],fork_targets=event['fork_targets'])
+        differs=bool(reply and uci!=row['played']['pv'][1])
+        if differs:
+            reply_comparison=f'En la partida tu rival jugó {event["san"]}: {effect}. La respuesta preferida en esta búsqueda era {reply["san"]}, no la jugada de la partida.'
+            if removal:
+                reply_comparison+=f' La diferencia es que {reply["san"]} elimina primero al defensor; en la partida ese defensor aún podía responder {removal["recapture_san"]}.'
+        else:
+            reply_comparison=f'En la partida el rival también jugó {event["san"]}: {effect}.' if reply else f'En la partida el rival jugó {event["san"]}: {effect}.'
+        actual_reply['differs_from_engine']=differs
     return dict(version=2,idea=idea,alternative=alternative,evaluation=evaluation,material_summary=material_text,classification=row['kind'],actual=actual,best=best,reply=reply,same=same,
+                actual_reply=actual_reply,reply_comparison=reply_comparison,
                 evidence=dict(played=played,alternative=alternative_line,changes=changes,defender_removal=removal,material_values=evidence.VALUES),
-                limits='Las variantes son cortas y no prueban juego forzado. El mapa de ataques es geométrico y puede incluir piezas clavadas; el balance de material no equivale a la evaluación del motor.')
+                limits='Las variantes son cortas y no prueban juego forzado. La evaluación usa la respuesta calculada, que puede diferir de la partida. El mapa de ataques es geométrico y puede incluir piezas clavadas; el balance de material no equivale a la evaluación del motor.')
 
 def tokens(text):
     return re.findall(r'\w+', ''.join(c for c in unicodedata.normalize('NFD',text.lower()) if not unicodedata.combining(c)))
