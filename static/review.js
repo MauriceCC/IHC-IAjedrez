@@ -82,10 +82,12 @@ function contextLabel(context=queryContext){
  if(!context)return '';
  return context.start===context.end?label(context.start):`${label(context.start)} – ${label(context.end)}`;
 }
+function historyForMove(ply){return [...threads,...stepChats].filter(t=>(t.answer.target_ply||t.ply)===ply).map(t=>t.question);}
+function nextContextSuggestion(ply,text=''){const row=report?.rows.find(r=>r.ply===ply);return GhostSuggest.getGhostSuggestion({text,selectedMove:ply?label(ply):'',moveClass:row?severityOf(row):null,tab:'Concatenar',hasAlternative:!!row?.best?.san?.length,history:historyForMove(ply),engineReply:row?.teaching?.reply?.san||''});}
 function renderQueryContext(){
   const meta=contextMove(),chip=$('composer-context');
   if(chip){chip.textContent=queryContext?`♟ ${meta?.label||contextLabel()} ×`:'Chat general · cualquier jugada';chip.setAttribute('aria-label',queryContext?`Contexto ${meta?.label||contextLabel()}. Pulsa para volver al chat general.`:'Chat general · cualquier jugada');chip.setAttribute('aria-pressed',String(!!queryContext));}
-  $('question').placeholder=queryContext?'Pregunta sobre esta jugada… p. ej. ¿Qué pasó en esta jugada?':`Pregunta sobre la partida… p. ej. ¿Qué pasó en la jugada ${isGemini?12:isInterview?16:9}?`;
+   $('question').placeholder=queryContext?(historyForMove(meta?.ply).length?nextContextSuggestion(meta.ply)||'Escribe otra pregunta sobre esta posición…':'Pregunta sobre esta jugada… p. ej. ¿Qué pasó en esta jugada?'):`Pregunta sobre la partida… p. ej. ¿Qué pasó en la jugada ${isGemini?12:isInterview?16:9}?`;
 }
 function selectQueryContext(ply,extend=false){
  if(!Number.isInteger(ply)||ply<0||ply>game.moves.length)return;
@@ -116,7 +118,7 @@ function refreshGhost({userEdited=false}={}){
  const atEnd=input.selectionStart===input.value.length&&input.selectionEnd===input.value.length;
  const raw=input.value,completionAllowed=atEnd&&!composing&&!ghostDismissed;
   const active=contextMove(),row=active?.row;
-  const suggestion=completionAllowed&&suggestionsEnabled?GhostSuggest.getGhostSuggestion({text:raw,selectedMove:active?.label||'',moveClass:row?severityOf(row):null,tab:'Concatenar',hasAlternative:!!row?.best?.san?.length}):null;
+   const suggestion=completionAllowed&&suggestionsEnabled?nextContextSuggestion(active?.ply||0,raw):null;
   const next=suggestion?{type:raw.trim()?'prefijo':'inicial',text:suggestion,base:raw}:null;
  const changed=next&&(!currentGhost||currentGhost.text!==next.text||currentGhost.type!==next.type);
   if(changed)recordGhostEvent('ghost_shown',{tipo:next.type,texto:next.text});
@@ -132,7 +134,8 @@ function refreshGhost({userEdited=false}={}){
    Tab o → la aceptan (con el cursor al final), Esc la descarta; solo se muestra en el campo con foco. */
 let stepGhost=null;
 function stepGhostSuggestion(raw,ply){
- if(!suggestionsEnabled)return null;
+  if(!suggestionsEnabled)return null;
+  if(historyForMove(ply).length){const next=nextContextSuggestion(ply,raw);return next?{type:raw.trim()?'prefijo':'inicial',text:next}:null;}
  const row=report?.rows.find(r=>r.ply===ply),move=ply>0&&game?.sans[ply-1]?label(ply):'',isError=!!(row&&severityOf(row)),hasAlt=!!row?.best?.san?.length;
  const options=[];
  if(move&&isError&&hasAlt)options.push(`¿Por qué ${move} fue un error y qué alternativa era mejor?`);
@@ -380,7 +383,18 @@ function render(){if(!game)return;renderBoard();renderMode();renderTree();render
 function renderSuggestion(){refreshGhost();}
 function jump(ply,view=state.view,track=true,filter=state.filter){if(track)remember();state={cursor:ply,view,filter,step:0,secondary:null,line:null,practice:null};returnLine=returnLearn=null;selected='';render();revealSelection();$('results').scrollTop=0;}
 /* Chat general: consulta sobre cualquier jugada; cada envío añade una respuesta nueva a la conversación principal. */
-async function ask(question){question=question.trim();if(!question||busy)return;const explicit=questionPly(question),selectedContext=explicit?{start:explicit,end:explicit}:clone(queryContext),hadObject=PromptSuggest.hasObject(question);recordGhostEvent('prompt_sent',{texto:question,tenia_contexto:!!selectedContext,tenia_objeto:hadObject,editado_tras_aceptar:!!acceptedPromptText&&editedAfterAcceptance});if(hadObject)specificPromptsSent++;acceptedPromptText=null;editedAfterAcceptance=false;ghostDismissed=false;currentGhost=null;clearTimeout(ghostTimer);if(useIntents(question)){await askTaskMock(question,selectedContext);return;}let added=null;
+async function askContextDetail(question,ply){
+ let added=null;
+ await action(async()=>{
+  const related=[...threads,...stepChats].filter(t=>(t.answer.target_ply||t.ply)===ply),ancestors=related.flatMap(t=>ExplanationCore.sections(t.answer).flatMap(s=>s.paragraphs));
+  const answer=prepareAnswer(ancestors.length>80||ancestors.some(p=>p.length>4000)?{question,target_ply:ply,paragraphs:[],novelty_checked:true,followups:['¿Qué otra jugada quieres revisar?']}:await api('review/followup',{question,ply,ancestors}));
+  const context={...clone(state),line:null,practice:null,secondary:null,queryContext:{start:ply,end:ply}};
+  added={id:nextThread++,question,answer,context,ply};threads.push(added);remember();state={...state,secondary:added,view:'chain'};consultMove(ply);markAnswerReviewed(answer);recordUsefulTurn(answer);
+  if(new URLSearchParams(location.search).get('eyetrack')==='1')recordGhostEvent('assistant_response_shown',{thread_id:added.id});
+ },'Buscando un detalle nuevo sobre esta posición…');
+ if(!added)return;$('question').value='';resetGhostIdle();render();revealSelection();showMobilePanel('right-panel');document.getElementById('t-'+added.id)?.scrollIntoView({block:'nearest'});
+}
+async function ask(question){question=question.trim();if(!question||busy)return;const explicit=questionPly(question),selectedContext=explicit?{start:explicit,end:explicit}:clone(queryContext),hadObject=PromptSuggest.hasObject(question);recordGhostEvent('prompt_sent',{texto:question,tenia_contexto:!!selectedContext,tenia_objeto:hadObject,editado_tras_aceptar:!!acceptedPromptText&&editedAfterAcceptance});if(hadObject)specificPromptsSent++;acceptedPromptText=null;editedAfterAcceptance=false;ghostDismissed=false;currentGhost=null;clearTimeout(ghostTimer);const detailPly=explicit||contextTargetPly(selectedContext);if(detailPly&&historyForMove(detailPly).length&&GhostSuggest.questionKind(question)){await askContextDetail(question,detailPly);return;}if(useIntents(question)){await askTaskMock(question,selectedContext);return;}let added=null;
    await action(async()=>{const currentState=state.secondary?clone(state.secondary.context):clone({...state,line:null,practice:null,secondary:null});const contextLabelForRequest=selectedContext?contextLabel(selectedContext):null;const learnTarget=learnPly(question,selectedContext),refPly=questionPly(question);const contextPly=refPly||learnTarget||contextTargetPly(selectedContext);const answer=await api('review/query',{question,context:contextLabelForRequest,ply:contextPly,step:state.step});await ensureReport();await ensureTeaching(refPly||answer.target_ply);
     added={id:nextThread++,question,answer:prepareAnswer(answer),context:{...currentState,queryContext:clone(selectedContext)},ply:treePly(refPly||learnTarget||(selectedContext?threadPly(answer.target_ply,contextPly):answer.target_ply)),learn:learnTarget};threads.push(added);recordUsefulTurn(answer);if(new URLSearchParams(location.search).get('eyetrack')==='1')recordGhostEvent('assistant_response_shown',{thread_id:added.id});remember();
     state={cursor:refPly||learnTarget||(selectedContext?answer.target_ply:currentState.cursor),view:'chain',filter:state.filter,step:currentState.step||0,secondary:added,line:null,practice:null};returnLine=returnLearn=null;selected='';

@@ -119,6 +119,9 @@ def followup(game, row, question, ancestors):
     safety=(f'Comprueba la seguridad de la pieza: el {piece} situado en {square} recibe ataques desde {where}. Cuenta sus defensores antes de decidir si puede permanecer allí.' if attackers else
             f'El {piece} de {square} no recibe un ataque directo en la posición inmediata. Para explicar el resultado hay que comparar las respuestas y no suponer que la pieza se pierde en ese mismo momento.')
     candidates=[('Seguridad de la pieza',safety)]
+    if re.search(r'como sigue|despu[eé]s|continuaci[oó]n|partida',question,re.I) and row['ply']<len(game['moves']):
+        actual_line=evidence.line_evidence(after,game['moves'][row['ply']:row['ply']+4]);sequence=' '.join(e['san'] for e in actual_line['events']);delta=actual_line['net_white_delta']*(1 if board.turn else -1)
+        candidates.insert(0,('Continuación que sí se jugó',f'El PGN continuó {sequence}. En este tramo el cambio de balance material de tu bando es {delta:+g} puntos: es lo que ocurrió, no una promesa de la variante del motor.'))
     best=row['best']['pv']
     if len(best)>=3:
         replay=board.copy();first=[]
