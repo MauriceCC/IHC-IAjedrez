@@ -60,7 +60,7 @@ def explain(game, row):
         move=chess.Move.from_uci(best_uci);controlled=candidate.attacks(move.to_square);central=(controlled&~board.attacks(move.from_square))&chess.SquareSet([chess.D4,chess.E4,chess.D5,chess.E5])
         if central:
             squares=', '.join(chess.square_name(s) for s in central)
-            idea=f'Una diferencia verificable está en la presión sobre el centro: la alternativa disputa {squares}, mientras que la jugada real no activa esa misma presión con la pieza candidata. La ventaja calculada es posicional; no se ha demostrado una pérdida forzada de material.'
+            idea=f'Una diferencia verificable está en la presión sobre el centro: la alternativa disputa {squares}, mientras que la jugada real no activa esa misma presión con la pieza candidata. Es una diferencia de posición comprobable; la búsqueda guardada no demuestra por sí sola una pérdida forzada de material.'
             alternative=f'{best["san"]} añade esa presión sobre el centro y obliga al rival a tenerla en cuenta; la línea real y la alternativa no plantean los mismos problemas al oponente.'
         elif len(played['events'])>1 and played['events'][1]['captured']:
             victim=played['events'][1]['captured'];idea=f'El recurso {played["events"][1]["san"]} permite al rival capturar {evidence.describe(victim)}. El coste de esa amenaza se comprueba en el balance de la línea, no se deduce solo de la puntuación.'
@@ -73,7 +73,7 @@ def explain(game, row):
     def balance(value): return f'{value:+g} {"punto" if abs(value)==1 else "puntos"}' if value else '0 puntos'
     material_text=f'En los finales de las líneas guardadas, el cambio de balance material de tu bando es {balance(a)} con {actual["san"]} y {balance(b)} con {best["san"]}; no son evaluaciones en peones del motor ni ganancias forzadas.'
     if played['recaptures_at_cutoff'] or alternative_line['recaptures_at_cutoff']:
-        material_text+=' Hay una recaptura legal al corte de al menos una línea: el balance final es provisional.'
+        material_text='Balance provisional: hay una recaptura legal al corte de al menos una línea; no es una pérdida consolidada. '+material_text
     evaluation=f'Dato del motor, desde blancas: {review.score_text(row["played"])} con {actual["san"]}; {review.score_text(row["best"])} con {best["san"]}.'
     actual_reply=None;reply_comparison=None
     if row['ply']<len(game['moves']):
@@ -88,7 +88,7 @@ def explain(game, row):
         if differs:
             reply_comparison=f'En la partida tu rival jugó {event["san"]}: {effect}. La respuesta preferida en esta búsqueda era {reply["san"]}, no la jugada de la partida.'
             if removal:
-                reply_comparison+=f' La diferencia es que {reply["san"]} elimina primero al defensor; en la partida ese defensor aún podía responder {removal["recapture_san"]}.'
+                reply_comparison+=f' Con la respuesta de la partida aún era legal {removal["recapture_san"]}.'
         else:
             reply_comparison=f'En la partida el rival también jugó {event["san"]}: {effect}.' if reply else f'En la partida el rival jugó {event["san"]}: {effect}.'
         actual_reply['differs_from_engine']=differs
@@ -116,12 +116,14 @@ def followup(game, row, question, ancestors):
     after=board.copy();after.push(actual);piece=PIECES[board.piece_at(actual.from_square).piece_type];square=chess.square_name(actual.to_square)
     attackers=after.attackers(after.turn,actual.to_square)
     where=', '.join(chess.square_name(s) for s in sorted(attackers))
-    safety=(f'Comprueba la seguridad de la pieza: el {piece} situado en {square} recibe ataques desde {where}. Cuenta sus defensores antes de decidir si puede permanecer allí.' if attackers else
-            f'El {piece} de {square} no recibe un ataque directo en la posición inmediata. Para explicar el resultado hay que comparar las respuestas y no suponer que la pieza se pierde en ese mismo momento.')
+    defenders=after.attackers(board.turn,actual.to_square)
+    defence='el mapa registra defensores en '+', '.join(chess.square_name(s) for s in defenders) if defenders else 'el mapa no registra defensores'
+    safety=(f'La seguridad de la pieza depende de las recapturas: el {piece} de {square} recibe ataques desde {where}, y {defence}. Los ataques registrados no prueban por sí solos una pérdida forzada: una clavada o una recaptura pueden cambiar el resultado.' if attackers else
+            f'El {piece} de {square} no recibe un ataque directo en la posición inmediata. Por tanto, no está demostrado que se pierda por una captura inmediata; la diferencia debe buscarse en las consecuencias de la continuación calculada.')
     candidates=[('Seguridad de la pieza',safety)]
     if re.search(r'como sigue|despu[eé]s|continuaci[oó]n|partida',question,re.I) and row['ply']<len(game['moves']):
         actual_line=evidence.line_evidence(after,game['moves'][row['ply']:row['ply']+4]);sequence=' '.join(e['san'] for e in actual_line['events']);delta=actual_line['net_white_delta']*(1 if board.turn else -1)
-        candidates.insert(0,('Continuación que sí se jugó',f'El PGN continuó {sequence}. En este tramo el cambio de balance material de tu bando es {delta:+g} puntos: es lo que ocurrió, no una promesa de la variante del motor.'))
+        candidates.insert(0,('Continuación que sí se jugó',f'El PGN continuó {sequence}. El saldo del tramo varía {delta:+g} puntos materiales para tu bando; pertenece a lo ocurrido en el PGN, no a una respuesta hipotética.'))
     best=row['best']['pv']
     if len(best)>=3:
         replay=board.copy();first=[]

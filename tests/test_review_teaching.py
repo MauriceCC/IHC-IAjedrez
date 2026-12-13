@@ -57,6 +57,27 @@ def test_real_reply_is_not_conflated_with_engine_reply():
         assert not same['actual_reply']['differs_from_engine']
         assert 'también jugó Cxc7' in same['reply_comparison']
 
+def test_optional_llm_receives_material_threats_and_pgn_context(monkeypatch):
+    import app as server,interview
+    captured={}
+    monkeypatch.setenv('OLLAMA_MODEL','test-model')
+    monkeypatch.setattr(server,'evaluate',lambda moves:{'candidates':[],'engine':'test'})
+    class Response:
+        def raise_for_status(self):pass
+        def json(self):return {'message':{'content':'Respuesta de prueba'}}
+    def post(url,**kwargs):captured.update(kwargs['json']);return Response()
+    monkeypatch.setattr(server.httpx,'post',post)
+    with TestClient(app) as client:
+        result=client.post('/api/chat',json={'question':'Por qué','study':'entrevista','consulted_ply':31,'moves':interview.load_game()['moves'][:30]})
+        assert result.status_code==200
+        context=result.json()['evidence']['review_context']
+        assert context['actual_reply']['san']=='dxe4' and context['reply']['san']=='Txc3'
+        assert context['evidence']['played']['material_delta']
+        assert context['evidence']['played']['endpoint_attacked']
+        prompt=captured['messages'][0]['content']
+        assert 'No describas el movimiento literal' in prompt and 'review_context' in prompt
+        assert client.post('/api/chat',json={'question':'Por qué','study':'entrevista','consulted_ply':31,'moves':[]}).status_code==422
+
 def test_followups_add_facts_then_offer_questions_without_repeating():
     import review_teaching
     with TestClient(app) as client:

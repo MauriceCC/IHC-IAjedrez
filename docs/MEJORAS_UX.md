@@ -1,5 +1,48 @@
 # Mejoras tras la prueba con usuario intermedio
 
+## Iteración 2: causalidad y comparación con la partida
+
+* La explicación ya no narra origen→destino. `chess_evidence.py` reconstruye
+  las dos variantes legales, registra capturas, balances materiales inicial/final,
+  piezas atacadas/indefensas, aperturas de líneas y posibles recapturas al corte.
+  Los valores de material son peón=1, caballo/alfil=3, torre=5, dama=9; no son los
+  centipeones de la evaluación ni demuestran que una PV sea forzada.
+* Para **16. e4**, se verifica la eliminación del caballo de c3 mediante Txc3 y
+  el ataque doble del peón tras …dxe4 contra Ad3/Cf3. Se comprueba que Cxe4 era
+  legal frente al …dxe4 directo y que Te2 no ofrece esa misma captura de peón.
+  El saldo al final de las líneas guardadas es −1 punto con e4 y 0 con Te2.
+  Es un saldo de esas líneas finitas, no la afirmación de una ganancia forzada.
+* La respuesta **real del PGN** y la **respuesta calculada** aparecen diferenciadas
+  en el texto. La flecha granate representa la respuesta del rival después de la
+  jugada real; no responde a la alternativa verde ni altera la posición mostrada.
+  La flecha verde lleva trazos con extremos planos y separación visible para que
+  no se convierta ópticamente en una línea continua en tableros pequeños.
+* El prompt del modelo opcional prohíbe narrar movimientos y delegar la comparación.
+  Cada candidata de `/api/chat` incorpora `position_evidence`; además, un cliente
+  puede enviar `study` y `consulted_ply` junto con `moves` de la posición **anterior**
+  para recibir contexto verificado de ambas líneas y el PGN en el prompt. Una
+  discrepancia de posición devuelve 422. El recorrido habitual sigue usando las
+  plantillas fundamentadas, sin exigir Ollama ni presentar texto como LLM en vivo.
+* Las sugerencias del campo principal y de ampliación consultan el historial de
+  **esa jugada**, incluidas consultas restauradas. Después del porqué ofrecen una
+  amenaza, continuación real, diferencia PGN/motor o patrón no consultado. Tab,
+  «Usar sugerencia» y `/` se conservan. No se bloquea una repetición que el usuario
+  escriba deliberadamente; simplemente no se le vuelve a sugerir.
+* Hay **un solo Profundizar por respuesta**, en la explicación causal (o primera
+  sección si no la hay). Las ramas históricas ligadas a otras secciones se siguen
+  mostrando y guardando; no se borran para simplificar los controles.
+* El número de consultas ocupa una línea independiente del badge de gravedad.
+  La SAN no se parte; el scroll automático mide la cabecera sticky antes de revelar
+  la jugada. Se utilizan letras españolas en el texto generado y figuras en la
+  lista; no se reescribe el texto literal aportado por el usuario ni el PGN original.
+
+Comprobación específica: `venv/bin/python tests/ui_ux_iteration2.py`. Incluye 16.e4,
+material, PGN vs motor, tres flechas, sugerencias sucesivas con envío, contador
+sin incrementos extra, conservación de ramas antiguas y capturas de escritorio/móvil.
+La prueba del prompt usa un cliente Ollama simulado: verifica el payload, no la
+calidad de una generación real de un modelo instalado. Cuando los datos no permiten
+una causa concreta, se informa la limitación en vez de inventar una táctica.
+
 ## Qué cambia
 
 1. **Jugada consultada y tablero (P1).** Una referencia explícita del texto tiene

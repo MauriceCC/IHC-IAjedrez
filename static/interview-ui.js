@@ -11,8 +11,8 @@ const InterviewUI={
  cards(){return `<div class="demo-intro"><strong>Tu conversación, paso a paso</strong><small>Elige una duda y contrástala</small></div><div class="demo-grid">${[
   ['16.e4','¿Activo el alfil de b7 con 16.e4?','Apertura → ruptura central'],
   ['21.Te2','En 21.Te2 quería activar mi torre. ¿Fue correcto?','Tu intención y el reloj'],
-  ['29.Rf1','¿29.Kf1 permite Qh1+ y ganar h3?','Amenaza y mejor defensa'],
-  ['45.Cc7','¿Qué alternativas tenía en 45.Nc7?','Final y seguridad de piezas']
+  ['29.Rf1','¿29.Rf1 permite Dh1+ y ganar h3?','Amenaza y mejor defensa'],
+  ['45.Cc7','¿Qué alternativas tenía en 45.Cc7?','Final y seguridad de piezas']
  ].map(([move,q,caption])=>`<button class="demo-card" data-question="${esc(q)}"><span class="task-no">${esc(move)}</span><strong>${esc(caption)}</strong><small>${esc(q)}</small></button>`).join('')}</div>`;},
  topic(ply){const t=report?.topics?.[ply];if(!t)return '';return `<div class="lesson-prompt"><strong>${esc(t.title)}</strong><p><b>ChatGPT antes:</b> ${esc(t.original)}</p><p><b>Tu observación:</b> ${esc(t.user)}</p><p><b>Revisión didáctica:</b> ${esc(t.explanation)}</p>${button('Contrastar esta conversación',`data-question="Revisar ${esc(label(ply))}"`)}</div>`;},
  loading(){
