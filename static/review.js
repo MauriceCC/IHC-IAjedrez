@@ -54,7 +54,7 @@ const clarificationLogged=new Set();
 const ghostLogKey=()=>`iajedrez:ghostLog:${evaluationScope?evaluationScope+':':''}${studyId}`;
 let ghostEvents=[];try{ghostEvents=JSON.parse(localStorage.getItem(ghostLogKey())||'[]');if(!Array.isArray(ghostEvents))ghostEvents=[];}catch{ghostEvents=[];}
 function persistGhost(){try{localStorage.setItem(ghostLogKey(),JSON.stringify(ghostEvents));}catch{}}
-function recordGhostEvent(event,fields={}){const entry={event,...fields,...(new URLSearchParams(location.search).get('eyetrack')==='1'?{t:Date.now()}:{}),timestamp:new Date().toISOString()};ghostEvents.push(entry);persistGhost();return entry;}
+function recordGhostEvent(event,fields={}){const t=window.IHCEvaluation?.now()??Date.now(),entry={event,...fields,...(window.IHCEvaluation||new URLSearchParams(location.search).get('eyetrack')==='1'?{t}:{}),timestamp:new Date(t).toISOString()};ghostEvents.push(entry);persistGhost();return entry;}
 window.__ghostLog={export:()=>JSON.stringify(ghostEvents,null,2),persist:persistGhost,get events(){return ghostEvents;}};
 const label=(ply,san=game?.sans[ply-1])=>ply===0?'Posición inicial':`${Math.ceil(ply/2)}${ply%2?'.':'…'} ${es(san)}`;
 /* Notación figurativa para «Jugadas y variantes»: Dxd7 → ♕xd7 (el color del icono es el del bando).
@@ -368,7 +368,7 @@ function secondary(){
    if(suggestionsEnabled&&row?.best?.san?.length){followups.push({label:'Ver la alternativa',question:`¿Qué alternativa era mejor en ${label(row.ply)}?`},{label:'Comparar con el motor',question:`Compara ${label(row.ply)} con la alternativa del motor.`});}
    const next=suggestionsEnabled?nextPending():null;
    if(next)followups.push({label:`Siguiente error (${label(next.ply)})`,next:true});
-   const followupHtml=followups.length?`<div class="question-suggestions followup-suggestions" aria-label="Consultas de seguimiento">${followups.slice(0,3).map(f=>`<button type="button" ${f.next?`data-followup-next="${next.ply}"`:`data-followup="${esc(f.question)}" data-thread="${t.id}"`}>${esc(f.label)}</button>`).join('')}</div>`:'';
+    const followupHtml=followups.length?`<div class="question-suggestions followup-suggestions" data-aoi="chips" aria-label="Consultas de seguimiento">${followups.slice(0,3).map(f=>`<button type="button" ${f.next?`data-followup-next="${next.ply}"`:`data-followup="${esc(f.question)}" data-thread="${t.id}"`}>${esc(f.label)}</button>`).join('')}</div>`:'';
    return `<li id="t-${t.id}" class="conv-item ${on?'selected':''}"><div class="chat-msg user"><p>${esc(questionTitle(t.question))}</p></div><div class="explanation-body"><ol class="explanation-timeline">${steps}</ol>${t.learn?learnCard(t.learn):''}${diagnostic}</div>${followupHtml}</li>`;
  }).join('')}</ol>`;
 }
@@ -463,7 +463,8 @@ function bind(){
    const button=event.target.closest('[data-deepen]');if(!button)return;
    event.stopImmediatePropagation();if(busy)return;
    const thread=threads.find(t=>t.id===Number(button.dataset.thread)),index=Number(button.dataset.deepen),ui=sectionUI(thread,index);
-   ui.open=!ui.open;button.setAttribute('aria-expanded',String(ui.open));
+    ui.open=!ui.open;button.setAttribute('aria-expanded',String(ui.open));
+    window.EvaluationSemantic?.emit('profundizar',{thread_id:thread.id,section_id:threadSections(thread)[index].id,abierto:ui.open,origen:'profundizar'});
    const area=document.getElementById(button.getAttribute('aria-controls'));area.hidden=!ui.open;
    if(ui.open){clarificationStatus(thread,index);area.querySelector('input').focus({preventScroll:true});}else button.focus({preventScroll:true});
    saveConversation();

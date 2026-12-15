@@ -13,7 +13,7 @@
   function help(){if(!active)throw Error('Inicia una tarea antes de registrar ayuda.');active.ayudas++;emit('protocolo_ayuda',{ayudas:active.ayudas});}
   function hit(name,t=now()){if(active&&!active.hitos_alcanzados.some(h=>h.id===name))active.hitos_alcanzados.push({id:name,t});}
   function observe(e){if(!active)return;const waiting=active.esperas.find(w=>w.id_solicitud===e.id_solicitud&&w.end_t===null);
-   if(e.event==='respuesta_visible'&&waiting){waiting.end_t=e.t;active.latencias.push(e.t-waiting.start_t);}
+   if(['respuesta_visible','consulta_fallida'].includes(e.event)&&waiting){waiting.end_t=e.t;waiting.status=e.event;if(e.event==='respuesta_visible')active.latencias.push(e.t-waiting.start_t);}
    if(pauseReasons.size)return;
    if(e.event==='clic')active.clics++;
    if(!semantic.has(e.event))return;

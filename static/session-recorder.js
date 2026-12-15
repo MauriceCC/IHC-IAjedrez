@@ -39,8 +39,8 @@
   function beginSegment(t){current={wall_start_t:t,wall_end_t:t,media_start_ms:mediaEnd,media_end_ms:mediaEnd,viewport:bounds()};info().segments.push(current);}
   function safety(on){document.documentElement.classList.toggle('ihc-recording-safe',on);root.webgazer?.showVideoPreview(false);const v=document.getElementById('webgazerVideoFeed');if(v)v.disablePictureInPicture=true;}
   function message(text){const el=document.querySelector('#recording-message');if(el)el.textContent=text;}
-  function capturePointer(p){if(!active()||recorder.state!=='recording'||p.t-lastMove<33)return;lastMove=p.t;info().cursor.push({...p,viewport:bounds(),task_id:E.activeRun?.task_id||null,run_id:E.activeRun?.id||null});}
-  function captureAction(a){if(!active()||recorder.state!=='recording')return;info().interactions.push({...a,viewport:bounds(),task_id:E.activeRun?.task_id||null,run_id:E.activeRun?.id||null});}
+  function capturePointer(p){if(!active()||recorder.state!=='recording'||p.t-lastMove<33)return;lastMove=p.t;const run=E.protocol?.activeRun||E.activeRun;info().cursor.push({...p,viewport:bounds(),task_id:run?.task_id||null,run_id:run?.id||null});}
+  function captureAction(a){if(!active()||recorder.state!=='recording')return;const run=E.protocol?.activeRun||E.activeRun;info().interactions.push({...a,viewport:bounds(),task_id:run?.task_id||null,run_id:run?.id||null});}
   function disposeStream(){abort?.abort();clearTimeout(guardTimer);document.getElementById('recording-recalibration')?.remove();guardResolve?.(false);guardHandling=false;stream?.getTracks().forEach(t=>t.stop());stream=null;safety(false);E.refreshCapture();}
   async function finish(status,reason){
    wanted=false;const consent=document.getElementById('recording-consent');if(consent){consent.close();consent.remove();}

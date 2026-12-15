@@ -1,11 +1,11 @@
 (function(root){
  'use strict';
- const AOIS=['lista','tablero','respuesta','entrada'];
+ const AOIS=['lista','tablero','respuesta','entrada','contadores','barra','leyenda','chips'];
  function inside(p,r){return p.x>=r.left&&p.x<=r.right&&p.y>=r.top&&p.y<=r.bottom;}
  function classifyPoint(point,rects,margin=24){
   if(!point||!Number.isFinite(point.x)||!Number.isFinite(point.y))return 'otro';
   const exact=AOIS.filter(a=>rects[a]&&inside(point,rects[a]));if(exact.length===1)return exact[0];
-  if(exact.length>1)return exact.sort((a,b)=>distance(point,rects[a])-distance(point,rects[b]))[0];
+   if(exact.length>1)return exact.sort((a,b)=>(rects[a].right-rects[a].left)*(rects[a].bottom-rects[a].top)-(rects[b].right-rects[b].left)*(rects[b].bottom-rects[b].top))[0];
   const expanded=AOIS.filter(a=>rects[a]&&inside(point,{left:rects[a].left-margin,right:rects[a].right+margin,top:rects[a].top-margin,bottom:rects[a].bottom+margin}));
   return expanded.sort((a,b)=>distance(point,rects[a])-distance(point,rects[b]))[0]||'otro';
  }

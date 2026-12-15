@@ -75,12 +75,14 @@ def run():
         page.evaluate("()=>{IHCEvaluation.putTask({id:'reading',name:'Lectura (fixture)',start:{type:'manual'},end:{type:'manual'},methods:[{id:'read',name:'Lectura',sequence:'M'}]});IHCEvaluation.startTask('reading','read')}")
         look('#results')
         page.evaluate("IHCEvaluation.finishTask('completada')")
-        first = page.evaluate('window.__gazeLog.filter(s=>s.valid&&s.aoi==="respuesta").at(-1)')
+        first = page.evaluate('window.__gazeLog.filter(s=>s.valid).at(-1)')
         page.evaluate("document.querySelector('#results').scrollTop=180")
         look('#results')
-        second = page.evaluate('window.__gazeLog.filter(s=>s.valid&&s.aoi==="respuesta").at(-1)')
+        second = page.evaluate('window.__gazeLog.filter(s=>s.valid).at(-1)')
         assert first['view_id'] != second['view_id'], page.evaluate("({scroll:document.querySelector('#results').scrollTop,height:document.querySelector('#results').clientHeight,full:document.querySelector('#results').scrollHeight,views:IHCEvaluation.session.gaze_views.views.map(v=>({id:v.id,scroll:v.scroll}))})")
-        assert second['content_y'] > first['content_y']
+        # A nested chips AOI can own the gaze point; compare the saved parent
+        # scroll rather than assuming every point in #results is respuesta.
+        assert page.evaluate('([a,b])=>{const views=IHCEvaluation.session.gaze_views.views,top=id=>views.find(v=>v.id===id).scroll.containers.find(c=>c.selector==="#results").top;return top(b)>top(a);}',[first['view_id'],second['view_id']])
         # Multiple gaze stops on the same unchanged view produce numbers and
         # arrows, without using mouse clicks as fixation samples.
         look('#board',800)
@@ -174,14 +176,14 @@ def run():
         assert {row['session_id'] for row in rows} == {page.evaluate('IHCEvaluation.session.id')}
 
         page.locator('#gh-task').select_option('task:reading')
-        expect(page.locator('#gh-quality')).not_to_contain_text('0 muestras válidas')
+        expect(page.locator('#gh-quality')).not_to_contain_text('· 0 muestras válidas')
         page.locator('#gh-mode').select_option('regions')
         expect(page.locator('#gh-legend')).to_contain_text('por región')
         expect(page.locator('#gh-layers')).to_be_disabled()
         expect(page.locator('.gh-scanpath')).to_be_hidden()
         session_id = page.evaluate('IHCEvaluation.session.id')
         page.locator('#gh-session').select_option('archive-empty')
-        expect(page.locator('#gh-quality')).to_contain_text('0 muestras válidas')
+        expect(page.locator('#gh-quality')).to_contain_text('· 0 muestras válidas')
         expect(page.locator('#gaze-review-stage')).to_be_hidden()
         page.locator('#gh-session').select_option(session_id)
         expect(page.locator('#gh-png')).to_be_enabled()
@@ -195,7 +197,7 @@ def run():
         page.wait_for_function('window.IHCEvaluation && window.GazeHeatmap && document.querySelector("#evaluation-open")')
         page.evaluate('(id)=>{IHCEvaluation.close({present:false});GazeHeatmap.open(EvaluationStore.loadAll().sessions.find(s=>s.id===id));}',session_id)
         expect(page.locator('#gh-png')).to_be_enabled(timeout=15000)
-        expect(page.locator('#gh-quality')).not_to_contain_text('0 muestras válidas')
+        expect(page.locator('#gh-quality')).not_to_contain_text('· 0 muestras válidas')
         assert not errors, errors
         browser.close()
         print('OK: mapa solo al finalizar, dwell temporal, vistas/scroll/estado, PNG real, CSV, privacidad, filtros y coexistencia IHC')

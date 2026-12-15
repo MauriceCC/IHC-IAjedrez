@@ -5,7 +5,7 @@
  // Forward integration over the ORIGINAL sequence. Never bridge invalid samples,
  // a task/view/segment transition, or a gap >250 ms; no invented final interval.
  function analyse(session,{task='all',view='all'}={}){
-  const rows=session.eye?.gaze||[],points=[],regions={lista:0,tablero:0,respuesta:0,entrada:0,otro:0};
+   const rows=session.eye?.gaze||[],points=[],regions={lista:0,tablero:0,respuesta:0,entrada:0,contadores:0,barra:0,leyenda:0,chips:0,otro:0};
   const views=new Map((session.gaze_views?.views||[]).map(v=>[v.id,v]));let valid=0,excluded=0,maxError=null,low=false;
   const windowKey=s=>`${s.segment}:${Math.floor((s.t-session.inicio_t)/5000)}`,windows=new Map();
   for(const s of rows){if(s.session_id!==session.id||s.phase!=='evaluation'||!views.has(s.view_id))continue;const key=windowKey(s),w=windows.get(key)||{total:0,face:0};w.total++;if(s.rostro)w.face++;windows.set(key,w);}

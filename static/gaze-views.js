@@ -15,12 +15,12 @@
  function css(){let result='';for(const sheet of document.styleSheets){try{result+=[...sheet.cssRules].filter(r=>![3,5].includes(r.type)).map(r=>r.cssText).join('\n');}catch{}}return result.replace(/url\(\s*(['"]?)(.*?)\1\s*\)/gi,(all,q,url)=>url.startsWith('#')||url.startsWith('data:')?all:'none');}
  function scrollState(){return {document:{x:scrollX,y:scrollY},containers:['.tree-scroll','#results','.layout'].map(selector=>{const el=document.querySelector(selector);return el?{selector,left:el.scrollLeft,top:el.scrollTop,width:el.clientWidth,height:el.clientHeight,scrollWidth:el.scrollWidth,scrollHeight:el.scrollHeight}:null;}).filter(Boolean)};}
  function regions(){
-  return [['lista','.tree-scroll'],['tablero','#board'],['respuesta','#results'],['entrada','#ask-form']].map(([name,selector])=>{
-   const el=document.querySelector(selector);if(!el)return null;const box=bounds(el);
+   return [['lista','.tree-scroll'],['tablero','#board'],['respuesta','#results'],['entrada','#ask-form'],['contadores','#progress'],['barra','.board-controls'],['leyenda','#board-mode-hint'],['chips','.followup-suggestions']].flatMap(([name,selector])=>[...document.querySelectorAll(selector)].map(el=>{
+    const box=bounds(el);
    let left=Math.max(0,box.left),top=Math.max(0,box.top),right=Math.min(innerWidth,box.right),bottom=Math.min(innerHeight,box.bottom);
    for(let parent=el.parentElement;parent;parent=parent.parentElement){const style=getComputedStyle(parent);if(/auto|scroll|hidden|clip/.test(style.overflow+style.overflowX+style.overflowY)){const r=bounds(parent);left=Math.max(left,r.left);top=Math.max(top,r.top);right=Math.min(right,r.right);bottom=Math.min(bottom,r.bottom);}}
    return {name,selector,rect:box,visible:{left,top,right,bottom},scrollLeft:el.scrollLeft,scrollTop:el.scrollTop};
-  }).filter(Boolean);
+   })).filter(r=>r.visible.right>r.visible.left&&r.visible.bottom>r.visible.top);
  }
  // Capture actual DOM, not webcam frames. Styles are shared once per session.
  // Fixed viewport positions and translated clipped scroll contents reproduce the
@@ -98,7 +98,7 @@
    if(!point)return base;
    return {...base,...locate(point)};
   }
-  function locate(point){if(!current||dirty||!point)return {};const region=current.regions.find(r=>point.x>=r.visible.left&&point.x<=r.visible.right&&point.y>=r.visible.top&&point.y<=r.visible.bottom);return {aoi:region?.name||'otro',container:region?.selector||'viewport',local_x:region?point.x-region.rect.left:point.x,local_y:region?point.y-region.rect.top:point.y,content_x:region?point.x-region.rect.left+region.scrollLeft:point.x+scrollX,content_y:region?point.y-region.rect.top+region.scrollTop:point.y+scrollY};}
+   function locate(point){if(!current||dirty||!point)return {};const region=current.regions.filter(r=>point.x>=r.visible.left&&point.x<=r.visible.right&&point.y>=r.visible.top&&point.y<=r.visible.bottom).sort((a,b)=>a.rect.width*a.rect.height-b.rect.width*b.rect.height)[0];return {aoi:region?.name||'otro',container:region?.selector||'viewport',local_x:region?point.x-region.rect.left:point.x,local_y:region?point.y-region.rect.top:point.y,content_x:region?point.x-region.rect.left+region.scrollLeft:point.x+scrollX,content_y:region?point.y-region.rect.top+region.scrollTop:point.y+scrollY};}
   function stop(){if(stopped)return;stopped=true;clearTimeout(timer);observer.disconnect();controller.abort();}
   return {context,locate,mark,stop,meta,frames,async frame(id){return frames.get(id)||await get(session.id+':'+id);},flush:()=>Promise.all([...pending])};
  }

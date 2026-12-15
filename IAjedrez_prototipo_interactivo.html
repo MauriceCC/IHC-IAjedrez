@@ -436,11 +436,11 @@ html.hc .result-area a,html.hc .ext-link{text-decoration:underline}
   </section>
   <section class="panel board-panel" aria-label="Tablero de ajedrez">
     <div class="panel-header"><h2 class="panel-title" id="board-title">Posición de la partida</h2><div id="mode-bar" class="mode-bar" hidden></div><span class="subtle" id="side-to-move">Turno: negras</span></div>
-    <div id="progress" class="progress-wrap" role="group" aria-label="Errores por tipo" hidden></div>
+    <div id="progress" class="progress-wrap" data-aoi="contadores" role="group" aria-label="Errores por tipo" hidden></div>
     <div class="board-main">
       <div class="board-info"><div class="player"><span class="player-icon black" aria-hidden="true">♟</span><span><span class="player-name">santoshglklklk</span> <span class="player-meta">· 804</span></span></div><span class="subtle">26 oct. 2026</span></div>
       <div class="board-frame"><div class="ranks" aria-hidden="true"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div><div class="chessboard" id="board" data-aoi="tablero" role="group" aria-label="Posición de ajedrez luego de la jugada seleccionada"></div><div class="files" aria-hidden="true"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div></div>
-      <div id="board-mode-hint" class="board-mode-hint" hidden></div>
+      <div id="board-mode-hint" class="board-mode-hint" data-aoi="leyenda" hidden></div>
       <div class="board-info"><div class="player"><span class="player-icon" aria-hidden="true">♙</span><span><span class="player-name">Mauricio0120</span> <span class="player-meta">· 783</span></span></div><span class="subtle">Vista desde blancas</span></div>
     </div>
     <div class="board-controls"><button class="nav-arrow" id="first" type="button" aria-label="Inicio de la partida" title="Inicio de la partida">«</button><button class="nav-arrow" id="prev" type="button" aria-label="Jugada anterior">‹</button><div class="move-current"><strong id="current-move">Posición inicial</strong><span id="move-subtitle">Seleccionada en el árbol</span></div><button class="nav-arrow" id="next" type="button" aria-label="Jugada siguiente">›</button><button class="nav-arrow" id="last" type="button" aria-label="Final de la partida" title="Final de la partida">»</button></div>

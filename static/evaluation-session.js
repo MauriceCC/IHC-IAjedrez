@@ -63,7 +63,8 @@
  }
  function setDeviceProfile(profile,confirmed){if(ended)throw Error('La sesión finalizada es de solo lectura.');if(activeRun)throw Error('Finaliza la tarea antes de cambiar las condiciones.');session.device_profile=String(profile).trim().slice(0,200);session.conditions_confirmed=!!confirmed&&!!session.device_profile;capture.environment('device_profile');record('device_conditions',{profile:session.device_profile,confirmed:session.conditions_confirmed});save();notify();}
  function armTask(task_id,method_id){if(ended)throw Error('La sesión finalizada es de solo lectura.');if(!session.methods.klm)throw Error('Activa KLM primero.');if(activeRun)throw Error('Finaliza la tarea actual.');const task=session.tasks.find(t=>t.id===task_id);if(!task?.methods.some(m=>m.id===method_id))throw Error('Tarea o método inválido');armed={task_id,method_id};notify();}
- function startTask(task_id=armed?.task_id,method_id=armed?.method_id,t=now()){
+  function startTask(task_id=armed?.task_id,method_id=armed?.method_id,t=now()){
+   if(api.protocol?.activeRun)throw Error('Finaliza primero la tarea del protocolo de usabilidad.');
   if(ended||!session.methods.klm||activeRun)throw Error('No se puede iniciar una tarea ahora.');
   const task=session.tasks.find(x=>x.id===task_id),method=task?.methods.find(m=>m.id===method_id);if(!method)throw Error('Selecciona una tarea y un método.');
   if(blockStart!==null){session.actions.push(tag({op:'R',t,start_t:blockStart,duration_ms:Math.max(0,t-blockStart),source:'review_controls',partial:true}));blockStart=t;}
