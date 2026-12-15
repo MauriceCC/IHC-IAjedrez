@@ -28,7 +28,7 @@
   }else{
    if(!viewed){content.innerHTML='<p>Selecciona un participante guardado.</p>';return;}
    const s=viewed.session,runs=s.usability?.runs||[];
-   content.innerHTML=`<h3>${esc(s.pid)}</h3><table><thead><tr><th>Tarea</th><th>Tiempo</th><th>Logró</th><th>Ver / PNG</th></tr></thead><tbody>${P.tasks.map(t=>{const r=runs.findLast(r=>r.task_id===t.id);return `<tr><td>${t.id.slice(-1)}</td><td>${fmt(r?.tiempo_total_s)}</td><td><button data-correct="${esc(r?.id||'')}" ${r&&s.status==='finalizada'?'':'disabled'} title="Corregir resultado de la acción">${ok(r)?'✓':'✗'}</button></td><td><button data-artifact="heatmap_${t.id}.png">Mapa de calor</button><button data-artifact="evolucion_${t.id}.png">Evolución temporal</button></td></tr>`;}).join('')}</tbody></table><p>✓ = completó la acción en la interfaz, no necesariamente la comprendió.</p><button id="hub-heat-video" ${!s.recording?.chunk_count||busy?'disabled':''}>Generar vídeo con mapa de calor</button><div id="hub-artifact"></div>`;
+   content.innerHTML=`<h3>${esc(s.pid)}</h3><table><thead><tr><th>Tarea</th><th>Tiempo</th><th>Logró</th><th>Ver / PNG</th></tr></thead><tbody>${P.tasks.map(t=>{const r=runs.findLast(r=>r.task_id===t.id);return `<tr><td>${t.id.slice(-1)}</td><td>${fmt(r?.tiempo_total_s)}</td><td><button data-correct="${esc(r?.id||'')}" ${r&&s.status==='finalizada'?'':'disabled'} title="Corregir resultado de la acción">${ok(r)?'✓':'✗'}</button></td><td><button data-artifact="heatmap_${t.id}.png">Mapa de calor</button><button data-artifact="evolucion_${t.id}.png">Evolución temporal</button></td></tr>`;}).join('')}</tbody></table><p>✓ = completó la acción en la interfaz, no necesariamente la comprendió.</p><button id="hub-video-original" ${viewed.archive.files.some(f=>/^video_pantalla\./.test(f))?'':'disabled'}>Ver vídeo original</button><button id="hub-heat-video" ${!s.recording?.chunk_count||busy?'disabled':''}>${viewed.archive.files.some(f=>/^video_heatmap\./.test(f))?'Ver vídeo con mapa de calor':'Generar vídeo con mapa de calor'}</button><div id="hub-artifact"></div>`;
    if(!viewed.archive.complete)content.insertAdjacentHTML('beforeend','<p>Incompleto: '+esc(viewed.archive.missing.join(', '))+'</p>');
   }
   if(saveState.startsWith('Error:')&&retry)content.insertAdjacentHTML('beforeend','<button id="hub-retry">Reintentar</button>');
@@ -76,13 +76,24 @@
   if(existing){artifact(existing);return;}
   if(root.SessionReplayCore.gazeDiagnostics(s,root.GazeHeatmapCore.analyse(s).points).recorded_attention_ms<=0)throw Error('No hay mirada sincronizada utilizable para generar calor.');
   busy=true;render();panel.close();
-  try{const blob=await root.SessionReplay.exportHeat(s);await A.video(s,blob,'heatmap');await load(s.pid,s.id);saveState='Vídeo guardado ✓';}
+  let saved=null;
+  try{const blob=await root.SessionReplay.exportHeat(s);saved=(await A.video(s,blob,'heatmap')).saved;await load(s.pid,s.id);saveState='Vídeo guardado ✓';}
   finally{busy=false;show();}
+  if(saved&&viewed?.session.id===s.id)artifact(saved);
  }
  function artifact(name){
   if(!viewed.archive.files.includes(name))throw Error('Archivo todavía no disponible en el servidor.');
   const url=A.url(viewed.session,name),box=content.querySelector('#hub-artifact');
-  box.innerHTML=name.endsWith('.png')?`<img alt="${esc(name)}" src="${esc(url)}"><a href="${esc(url)}" download="${esc(name)}">Exportar PNG</a>`:`<video controls style="max-width:100%" src="${esc(url)}"></video><a href="${esc(url)}" download="${esc(name)}">Descargar vídeo</a>`;
+  box.innerHTML=name.endsWith('.png')?`<img alt="${esc(name)}" src="${esc(url)}"><a href="${esc(url)}" download="${esc(name)}">Exportar PNG</a>`:`<video controls playsinline preload="metadata" style="max-width:100%;display:block;background:#111"></video><a href="${esc(url)}" download="${esc(name)}">Descargar vídeo</a>`;
+  const v=box.querySelector('video');if(v)playable(v,url,name);
+  box.scrollIntoView({block:'nearest'});
+ }
+ // MediaRecorder WebM has no duration/cues: Chrome reports Infinity and the
+ // seek bar stays inert. Seeking past the end once forces the real duration.
+ function playable(v,url,name){
+  v.addEventListener('loadedmetadata',()=>{if(v.duration!==Infinity)return;v.addEventListener('durationchange',function fix(){if(v.duration===Infinity)return;v.removeEventListener('durationchange',fix);v.currentTime=0;});v.currentTime=1e101;},{once:true});
+  v.addEventListener('error',()=>{const codes={1:'carga cancelada',2:'error de red',3:'no se pudo decodificar',4:'formato no soportado o archivo no disponible'};status.textContent='Error: no se pudo reproducir '+name+' ('+(codes[v.error?.code]||'desconocido')+'). Usa «Descargar vídeo».';},{once:true});
+  v.src=url;
  }
  panel.addEventListener('submit',e=>{if(e.target.id==='hub-participant-form'){e.preventDefault();create(e.target);}});
  panel.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{
@@ -96,6 +107,7 @@
   else if(b.dataset.artifact)artifact(b.dataset.artifact);
   else if(b.dataset.correct){const s=viewed.session,r=s.usability.runs.find(r=>r.id===b.dataset.correct);viewed=await A.api('result',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pid:s.pid,session_id:s.id,run_id:r.id,resultado:ok(r)?'no_lograda':'lograda'})});viewed.session.server_archive=true;render();}
   else if(b.id==='hub-heat-video')await video();
+  else if(b.id==='hub-video-original'){const name=viewed.archive.files.find(f=>/^video_pantalla\./.test(f));if(!name)throw Error('Esta sesión no tiene vídeo original.');artifact(name);}
   else if(b.id==='hub-global'){if(!viewed)throw Error('Selecciona un participante en Resultados.');panel.close();await root.GazeHeatmap.open(viewed.session);}
   else if(b.id==='hub-json'){if(!viewed)throw Error('Selecciona un participante en Resultados.');const url=A.url(viewed.session,'sesion.json'),a=document.createElement('a');a.href=url;a.download='sesion.json';a.click();}
   else if(b.id==='hub-original'){if(!viewed)throw Error('Selecciona un participante en Resultados.');tab='results';render();const name=viewed.archive.files.find(f=>/^video_pantalla\./.test(f));if(!name)throw Error('Esta sesión no tiene vídeo original.');artifact(name);}

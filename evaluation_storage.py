@@ -152,7 +152,7 @@ def artifact(request:Request,pid:str,session_id:str,filename:str):
     with LOCK:
         path=safe(directory(pid,session_id)/filename)
         if not path.is_file():raise HTTPException(404,'Archivo no disponible.')
-        return FileResponse(path,filename=filename,content_disposition_type='attachment',headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
+        return FileResponse(path,filename=filename,content_disposition_type='inline' if filename.startswith('video_') else 'attachment',headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
 
 @router.post('/result')
 async def correct_result(request:Request):
