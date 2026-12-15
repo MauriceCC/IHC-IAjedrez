@@ -71,7 +71,8 @@
    if(this.ignore(e)||e.isComposing)return;
    if(['Shift','Control','Alt','Meta'].includes(e.key))return;
    if(e.altKey&&e.shiftKey&&e.code==='KeyT')return;
-   if(e.ctrlKey&&e.shiftKey&&e.code==='KeyK')return;
+    if(e.ctrlKey&&e.shiftKey&&e.code==='KeyK')return;
+    if(root.IHCEvaluation?.protocol&&e.ctrlKey&&e.altKey&&'12345uselhnaypmfg'.includes(e.key.toLowerCase()))return;
    const el=e.target;
    if(el.closest?.('input[type=password],[data-sensitive],[autocomplete=current-password],[autocomplete=new-password]')||/password|passwd|secret|token|credit|card|contrase/i.test(`${el.name||''} ${el.id||''}`))return;
    const category=e.ctrlKey||e.metaKey||e.altKey?'shortcut':e.key.length===1?'character':['Backspace','Delete'].includes(e.key)?'editing':'navigation_or_control';

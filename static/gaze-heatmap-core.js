@@ -41,5 +41,6 @@
   // and per-view coordinates are never changed by this derived representation.
   const screenSize=1000,globalScaleMs=5000;
   function screenPoints(points,views){const byId=views instanceof Map?views:new Map((views||[]).map(v=>[v.id,v]));return points.flatMap(p=>{const vp=byId.get(p.view_id)?.viewport;if(!(vp?.width>0&&vp?.height>0&&p.weight_ms>0)||!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.y<0||p.x>vp.width||p.y>vp.height)return [];return [{...p,x:p.x/vp.width*screenSize,y:p.y/vp.height*screenSize}];});}
-  return {maxGap,eligible,analyse,color,density,csv,screenPoints,screenSize,globalScaleMs};
+   function sessionTasks(session){return [...new Map([...(session.tasks||[]),...(session.usability?.tasks||[]).map(t=>({...t,name:t.nombre}))].map(t=>[t.id,t])).values()];}
+   return {maxGap,eligible,analyse,color,density,csv,screenPoints,screenSize,globalScaleMs,sessionTasks};
 });

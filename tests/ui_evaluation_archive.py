@@ -24,12 +24,12 @@ def run():
         page.route('**/*',route);ids=[]
         for pid in ['P01','P02','P03','P01']:
             page.goto('http://localhost:8765/?game=entrevista&evaluation=1')
-            page.wait_for_function('window.EvaluationArchive && IAjedrezEvaluation.ready()')
+            page.wait_for_function('window.UsabilityArtifacts && IAjedrezEvaluation.ready()')
             sid=page.evaluate("""async pid=>{UsabilityStudy.begin({pid,experiencia:'Fixture',bando:'w',confirm_repeat:pid==='P01'});IHCEvaluation.protocol.start('tarea1');IHCEvaluation.protocol.result('lograda');await GazeViews.putData(IHCEvaluation.session.id,'fixture','FRAME-'+pid);IHCEvaluation.close({present:false});return IHCEvaluation.session.id;}""",pid);ids.append(sid)
             assert page.evaluate('async()=>{try{await EvaluationArchive.cleanup();return false}catch{return true}}')
             # Phase-3 archive test uses explicit artifact fixtures. Actual PNG
             # rendering and the report are exercised by phase-4 integration.
-            page.evaluate("""()=>{window.UsabilityArtifacts={async generate(){const png=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg=='),c=>c.charCodeAt(0)),files={'informe.html':'<h1>Fixture</h1>'};for(let i=1;i<=5;i++)for(const kind of ['heatmap','evolucion'])files[kind+'_tarea'+i+'.png']=new Blob([png]);return files;}};}""")
+            page.evaluate("""()=>{window.UsabilityArtifacts.generate=async()=>{const png=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg=='),c=>c.charCodeAt(0)),files={'informe.html':'<h1>Fixture</h1>'};for(let i=1;i<=5;i++)for(const kind of ['heatmap','evolucion'])files[kind+'_tarea'+i+'.png']=new Blob([png]);return files;};}""")
             ack=page.evaluate('EvaluationArchive.save()');assert ack['complete'],ack
         assert (Path(tmp)/'evaluaciones/P01/sesion.json').exists()
         assert (Path(tmp)/'evaluaciones/P01/sesiones'/ids[-1]/'sesion.json').exists()

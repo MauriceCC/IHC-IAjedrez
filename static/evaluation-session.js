@@ -24,6 +24,7 @@
   },onPointer:p=>api.recorder?.capturePointer(p),onAction:action=>{
    api.recorder?.captureAction(action);
    if(api.protocol?.activeRun&&action.op==='B')record('clic',{elemento:action.element?.id||null});
+   if(api.protocol?.activeRun&&action.op==='K')record('tecla',{categoria:action.category});
   if(!session.methods.klm)return;
   const row=tag(action);session.actions.push(row);if(activeRun&&!(action.op==='P'&&action.t-action.duration_ms<activeRun.start_t))activeRun.actions.push(row);
   if(action.op==='B'&&finishOnClick){finishOnClick=false;finishTask('completada',action.t);}
@@ -88,7 +89,14 @@
   activeRun.end_t=t;activeRun.status=status;record('task_end',{run_id:activeRun.id,status});activeRun=null;finishOnClick=false;armed=null;save();notify();
  }
  function analyse(){const fitts=C.fittsAnalysis(session.fitts);return {fitts,tasks:session.runs.map(run=>C.taskResult(run,session.tasks.find(t=>t.id===run.task_id),fitts.models)).filter(Boolean)};}
-  function close({present=true}={}){if(ended)return;const videoStop=api.recorder?.stop();if(activeRun)finishTask('incompleta');if(blockStart!==null&&session.methods.klm){const t=now();session.actions.push(tag({op:'R',t,start_t:blockStart,duration_ms:Math.max(0,t-blockStart),source:'review_controls',partial:true}));}blockStart=null;blocks.clear();root.EyeTracking?.stop();capture.stop();responseObserver.disconnect();api.gazeContext?.stop();ended=true;session.fin_t=now();session.status='finalizada';record('session_end');clearInterval(backupTimer);save();notify();if(present)Promise.resolve(videoStop).then(()=>{if(session.recording?.chunk_count)return root.SessionReplay.open(session);if(session.eye?.gaze?.length)root.GazeHeatmap?.open(session);}).catch(error=>{console.error('No se pudo abrir la reproducción',error);if(session.eye?.gaze?.length)root.GazeHeatmap?.open(session);});}
+   function close({present=true}={}){
+    if(ended)return;
+    if(api.protocol?.activeRun){api.protocol.stop();api.protocol.result('abandonada');}
+    const videoStop=api.recorder?.stop();if(activeRun)finishTask('incompleta');
+    if(blockStart!==null&&session.methods.klm){const t=now();session.actions.push(tag({op:'R',t,start_t:blockStart,duration_ms:Math.max(0,t-blockStart),source:'review_controls',partial:true}));}
+    blockStart=null;blocks.clear();root.EyeTracking?.stop();capture.stop();responseObserver.disconnect();api.gazeContext?.stop();ended=true;session.fin_t=now();session.status='finalizada';record('session_end');clearInterval(backupTimer);save();notify();
+    if(present)Promise.resolve(videoStop).then(()=>{if(session.recording?.chunk_count)return root.SessionReplay.open(session);if(session.eye?.gaze?.length)root.GazeHeatmap?.open(session);}).catch(error=>{console.error('No se pudo abrir la reproducción',error);if(session.eye?.gaze?.length)root.GazeHeatmap?.open(session);});
+   }
  function exportData(){save();return {...session,analysis:analyse(),clock:{unit:'unix_ms',source:'Date.now anchor + performance.now monotonic',inicio_t:session.inicio_t},protocol:{onset_idle_ms:180,min_path_px:3,max_release_pause_ms:350,min_mt_ms:60,max_mt_ms:5000,width:'central chord of rectangular target along approach',throughput:'arithmetic mean of ID / observed_MT_seconds; geometric ID; not ISO effective throughput',fit:{min_samples:12,min_distinct_ID_rounded_0_1:4,min_ID_span:1,min_R2:.5,requires_nonnegative_intercept:true,requires_positive_slope:true},klm_variant:'K+B; M/H declared, not inferred; P classic or frozen pre-task Fitts prediction'}};}
  function eyeState(enabled){session.methods.eye=enabled;record('eye_state',{enabled});notify();}
  const api={session,now,record,setMethod,putTask,setDeviceProfile,armTask,startTask,finishTask,blocking,analyse,close,save,exportData,capture,eyeState,get activeRun(){return activeRun;},get armed(){return armed;},get persistenceError(){return persistenceError;},subscribe(fn){observers.add(fn);return ()=>observers.delete(fn);}};

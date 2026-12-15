@@ -47,6 +47,7 @@
   document.body.append(panel);panel.querySelector('fieldset').insertAdjacentHTML('beforeend','<label><input type="checkbox" data-layer="scanpath">Recorrido numerado (fijaciones estimadas)</label>');panel.querySelector('fieldset').insertAdjacentHTML('afterend','<p>Números = orden global; tamaño = duración estimada. Dispersión ≤100 px, mínimo 150 ms. No se unen pérdidas de señal ni vistas distintas. La agrupación en curso aparece al alcanzar 150 ms y usa solo datos hasta ese instante.</p>');panel.querySelector('footer').insertAdjacentHTML('beforeend','<button id="sr-scan-export">Vídeo con recorrido numerado</button>');panel.showModal();const $=id=>panel.querySelector('#'+id),video=panel.querySelector('video'),canvas=panel.querySelector('canvas'),paint=renderer(session);
   let url=null,blob=null,closed=false,raf=null,exporting=false,cancelExport=null,allowed=[],duration=0;
    const health=document.createElement('p');health.id='sr-gaze-health';health.setAttribute('role','status');$('sr-status').after(health);
+   for(const task of H.sessionTasks(session))if(![...$('sr-task').options].some(o=>o.value==='task:'+task.id))$('sr-task').add(new Option(task.name,'task:'+task.id));
    panel.querySelector('[data-layer="cumulative"]').checked=false;
    panel.querySelector('fieldset').insertAdjacentHTML('afterbegin','<label><input type="checkbox" data-layer="global" checked>Calor acumulado global · toda la sesión</label>');
    $('sr-heat-export').textContent='Vídeo con calor seleccionado';

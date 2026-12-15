@@ -16,6 +16,7 @@
    if(['respuesta_visible','consulta_fallida'].includes(e.event)&&waiting){waiting.end_t=e.t;waiting.status=e.event;if(e.event==='respuesta_visible')active.latencias.push(e.t-waiting.start_t);}
    if(pauseReasons.size)return;
    if(e.event==='clic')active.clics++;
+   if(['clic','tecla'].includes(e.event))active.first_action_t??=e.t;
    if(!semantic.has(e.event))return;
    if(!['respuesta_recibida','respuesta_visible'].includes(e.event))active.first_action_t??=e.t;
    if(e.event==='consulta_enviada'){active.consultas_enviadas++;active.esperas.push({id_solicitud:e.id_solicitud,start_t:e.t,end_t:null});}
@@ -27,7 +28,7 @@
    if(active.task_id==='tarea5'&&['jugada_consultada','jugada_navegada'].includes(e.event)&&e.ply===expected.siguiente_error_ply)mark('siguiente_error');
    if(!matched&&!['respuesta_recibida','respuesta_visible'].includes(e.event))active.acciones_extra++;
   }
-  return {start,stop,result,help,hit,pause,observe,get activeRun(){return active;},get pending(){return pending;},get paused(){return pauseReasons.has('manual');},get lastRun(){return pending||data.runs.at(-1);}};
+  return {start,stop,result,help,hit,pause,observe,get activeRun(){return active;},get pending(){return pending;},get paused(){return pauseReasons.has('manual');},get isPaused(){return pauseReasons.size>0;},get lastRun(){return pending||data.runs.at(-1);}};
  }
  root.UsabilityProtocolCore={create,metrics,union,outcomes};if(typeof module!=='undefined')module.exports=root.UsabilityProtocolCore;
 })(typeof window!=='undefined'?window:globalThis);

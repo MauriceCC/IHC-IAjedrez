@@ -39,10 +39,12 @@
   canvas.className='gh-heatmap';const scanCanvas=document.createElement('canvas');scanCanvas.className='gh-scanpath';scanCanvas.setAttribute('aria-label','Recorrido numerado de fijaciones estimadas');scene.append(scanCanvas);
   $('gh-visible').closest('label').insertAdjacentHTML('beforebegin','<label>Capas<select id="gh-layers"><option value="heat">Solo mapa de calor</option><option value="scan">Solo recorrido numerado</option><option value="both">Calor + recorrido numerado</option></select></label><p id="gh-scan-info"></p>');
   $('gh-csv').insertAdjacentHTML('afterend','<button id="gh-fixations-csv">Descargar fijaciones estimadas CSV</button>');
+  $('gh-png').insertAdjacentHTML('afterend','<button id="gh-batch">Exportar mapas por tarea (PNG)</button>');
+  $('gh-batch').onclick=async()=>{try{$('gh-batch').disabled=true;for(const t of C.sessionTasks(session))download(await exportTaskPNG(session,t.id),`heatmap_${t.id}.png`);}catch(error){$('gh-warning').textContent=error.message;}finally{$('gh-batch').disabled=false;}};
   function best(){const totals=new Map();for(const p of C.analyse(session,{task:taskFilter()}).points)totals.set(p.view_id,(totals.get(p.view_id)||0)+p.weight_ms);return [...totals].sort((a,b)=>b[1]-a[1])[0]?.[0]||session.gaze_views?.views?.[0]?.id||null;}
   function choices(){
    $('gh-session').value=session.id;
-   $('gh-task').innerHTML='<option value="all">Todas las tareas</option><option value="none">Fuera de una tarea</option>'+(session.tasks||[]).map(t=>`<option value="task:${esc(t.id)}">${esc(t.name)}</option>`).join('');$('gh-task').value=task;
+   $('gh-task').innerHTML='<option value="all">Todas las tareas</option><option value="none">Fuera de una tarea</option>'+C.sessionTasks(session).map(t=>`<option value="task:${esc(t.id)}">${esc(t.name)}</option>`).join('');$('gh-task').value=task;
    $('gh-view').innerHTML='<option value="all">Todas las vistas (solo regiones)</option>'+(session.gaze_views?.views||[]).map(v=>`<option value="${esc(v.id)}">${esc(v.id+' · '+v.label)} · scroll ${Math.round(v.scroll.containers.find(c=>c.selector==='#results')?.top||0)}</option>`).join('');
    if(!viewId)viewId=best();$('gh-view').value=viewId||'all';
   }
@@ -104,5 +106,13 @@
   window.addEventListener('resize',fit,{signal:abort.signal});active={close,panel};choices();render();if(root.IHCEvaluation?.session.id===initial.id)root.IHCEvaluation.gazeContext?.flush().then(()=>{if(panel.isConnected&&initial.gaze_views.storage_error)render();});return active;
  }
  function errorText(value){return value===null?'desconocida':value.toFixed(1)+' px';}
- root.GazeHeatmap={open,close:()=>active?.close()};
+ async function exportTaskPNG(session,taskId){
+  const whole=C.analyse(session,{task:{id:taskId}}),totals=new Map();if(root.UsabilityArtifacts&&session.usability){whole.points=session.usability.runs.filter(r=>r.task_id===taskId).flatMap(r=>root.UsabilityArtifacts.pointsForRun(session,r,whole.points));whole.attention_ms=whole.points.reduce((n,p)=>n+p.weight_ms,0);}for(const p of whole.points)totals.set(p.view_id,(totals.get(p.view_id)||0)+p.weight_ms);
+  const dominant=[...totals].sort((a,b)=>b[1]-a[1])[0]?.[0],view=(session.gaze_views?.views||[]).find(v=>v.id===dominant),w=view?.viewport.width||1000,h=view?.viewport.height||600,canvas=document.createElement('canvas');canvas.width=w;canvas.height=h+(w<600?400:180);const ctx=canvas.getContext('2d');ctx.fillStyle='#f5f8fc';ctx.fillRect(0,0,w,canvas.height);let background=false;
+  if(view){const html=await frame(session,view.id);if(html){const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="100%" height="100%"><html xmlns="http://www.w3.org/1999/xhtml" class="${esc(view.state.classes||'')}" style="${esc(view.state.root_style||'')}"><head><style>${xml(session.gaze_views.css)}</style></head>${html}</html></foreignObject></svg>`,image=new Image();await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('No se pudo rasterizar la vista dominante de '+taskId));image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);});ctx.drawImage(image,0,0);background=true;}}
+  if(view){const layer=document.createElement('canvas');paint(layer,session,view,'pixels',{...whole,points:whole.points.filter(p=>p.view_id===dominant)});ctx.globalAlpha=.65;ctx.drawImage(layer,0,0);ctx.globalAlpha=1;}
+  ctx.fillStyle='#19314f';ctx.font='14px system-ui';const low=root.EyeTrackCore.calibrationAssessment(whole.calibration_error_px,view?.viewport).low_quality,text=[`${session.pid} · ${taskId} · atención válida de la tarea: ${(whole.attention_ms/1000).toFixed(2)} s`,`${totals.size} vistas; se muestra solo la dominante (${dominant||'ninguna'}). No se superponen contenidos incompatibles.`,background?'Fondo: instantánea registrada. Las demás vistas permanecen en CSV y en el global.':'Sin instantánea dominante disponible: fondo neutro. No se inventa atención.',`Calibración: ${errorText(whole.calibration_error_px)}${low?' · CALIDAD BAJA O DESCONOCIDA':''}. Webcam: no garantiza precisión por casilla.`];let y=h+24;for(const line of text)for(const row of wrap(ctx,line,w-24)){ctx.fillText(row,12,y);y+=22;}
+  return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('No se pudo crear PNG.')),'image/png'));
+ }
+ root.GazeHeatmap={open,exportTaskPNG,close:()=>active?.close()};
 })(window);
