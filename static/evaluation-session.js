@@ -9,7 +9,7 @@
  const observers=new Set();
  const lastEnvironment=new Map();
  const notify=()=>observers.forEach(fn=>fn());
- function record(event,fields={}){const row={event,t:now(),session_id:session.id,...fields};session.events.push(row);return row;}
+  function record(event,fields={}){const run=api.protocol?.activeRun||activeRun,row={event,t:now(),session_id:session.id,pid:session.pid,task_id:run?.task_id||null,run_id:run?.id||null,...fields};session.events.push(row);api.protocol?.observe(row);return row;}
  function save(){if(root.__studyExport)session.eye=root.__studyExport();session.pending_response=blockStart===null?null:{start_t:blockStart,sources:[...blocks.keys()]};const result=S.save(session);persistenceError=result.error||'';return result;}
  function tag(row){return {...row,session_id:session.id,pid:session.pid,task_id:activeRun?.task_id||null,run_id:activeRun?.id||null,method_id:activeRun?.method_id||null};}
  function conditionMatch(el,condition){if(!el||condition?.type!=='click'||!condition.selector)return false;try{return !!el.closest(condition.selector);}catch{return false;}}
@@ -23,11 +23,12 @@
   if(session.methods.fitts){session.fitts.push(tag(sample));notify();}
   },onPointer:p=>api.recorder?.capturePointer(p),onAction:action=>{
    api.recorder?.captureAction(action);
+   if(api.protocol?.activeRun&&action.op==='B')record('clic',{elemento:action.element?.id||null});
   if(!session.methods.klm)return;
   const row=tag(action);session.actions.push(row);if(activeRun&&!(action.op==='P'&&action.t-action.duration_ms<activeRun.start_t))activeRun.actions.push(row);
   if(action.op==='B'&&finishOnClick){finishOnClick=false;finishTask('completada',action.t);}
  },onChange:reason=>{const t=now();if(t-(lastEnvironment.get(reason)||0)<250)return;lastEnvironment.set(reason,t);record('environment_change',{reason});if(activeRun&&['resize','zoom','hidden','blur','scroll'].includes(reason))activeRun.interruptions.push({reason,t});}});
-  function refreshCapture(){if(!ended&&(session.methods.fitts||session.methods.klm||api.recorder?.isRecording))capture.start();else capture.stop();}
+   function refreshCapture(){if(!ended&&(session.methods.fitts||session.methods.klm||api.recorder?.isRecording||api.protocol?.activeRun))capture.start();else capture.stop();}
  async function setMethod(method,enabled){
   if(ended)throw Error('La sesión ya finalizó. Recarga para iniciar otra.');
   if(!['eye','fitts','klm'].includes(method))throw Error('Método desconocido');
@@ -94,7 +95,7 @@
   api.refreshCapture=refreshCapture;
   if(root.SessionRecorder)api.recorder=root.SessionRecorder.create(api);
  if(root.GazeViews)api.gazeContext=root.GazeViews.create(api);
- const results=document.getElementById('results'),responseObserver=new MutationObserver(()=>blocking('review',results?.getAttribute('aria-busy')==='true'));
+  const results=document.getElementById('results'),responseObserver=new MutationObserver(()=>blocking('review',results?.getAttribute('aria-busy')==='true'));
  if(results){responseObserver.observe(results,{attributes:true,attributeFilter:['aria-busy']});blocking('review',results.getAttribute('aria-busy')==='true');}
  window.addEventListener('pagehide',()=>responseObserver.disconnect(),{once:true});
  session.methods.fitts=params.get('fitts')==='1';session.methods.klm=params.get('klm')==='1';

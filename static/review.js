@@ -27,11 +27,11 @@ let game=null,report=null,busy=false,selected='',threads=[],nextThread=1,chainSe
 let state={cursor:0,view:'chain',filter:'all',step:0,secondary:null,line:null,practice:null};
 let returnLine=null,returnLearn=null;
 let queryContext=null,contextAnchor=null,ghostTimer=null,ghostActivityAt=Date.now(),currentGhost=null,ghostDismissed=false,composing=false,acceptedPromptText=null,editedAfterAcceptance=false,specificPromptsSent=0,nextGhostSuggestion=null,turnsSinceUseful=0;
-let conversationStore=null,conversationErrorShown=false;
+let conversationStore=null,conversationErrorShown=false,evaluationScope=null;
 function saveConversation(){conversationStore?.save({threads,stepChats,nextThread,nextStepChat,cursor:state.cursor,explaining:state.explaining||null,selected_id:state.secondary?.id||null,queryContext});}
 function restoreConversation(){
  try{
-  const key=`iajedrez:conversation:v2:${studyId}:${ExplanationCore.signature(game.pgn)}`;
+   const key=`iajedrez:conversation:v2:${evaluationScope?evaluationScope+':':''}${studyId}:${ExplanationCore.signature(game.pgn)}`;
   conversationStore=ConversationStore.create(localStorage,key,game.pgn,message=>{if(!conversationErrorShown){conversationErrorShown=true;notice(message,true);}});
   const stored=conversationStore.load();if(!stored)return;
   threads=stored.threads;stepChats=stored.stepChats;
@@ -51,10 +51,11 @@ function prepareAnswer(answer){
 }
 const suggestionsEnabled=new URLSearchParams(location.search).get('suggestions')!=='0';
 const clarificationLogged=new Set();
-const ghostLogKey=`iajedrez:ghostLog:${studyId}`;
-let ghostEvents=[];try{ghostEvents=JSON.parse(localStorage.getItem(ghostLogKey)||'[]');if(!Array.isArray(ghostEvents))ghostEvents=[];}catch{ghostEvents=[];}
-function recordGhostEvent(event,fields={}){const entry={event,...fields,...(new URLSearchParams(location.search).get('eyetrack')==='1'?{t:Date.now()}:{}),timestamp:new Date().toISOString()};ghostEvents.push(entry);try{localStorage.setItem(ghostLogKey,JSON.stringify(ghostEvents));}catch{}return entry;}
-window.__ghostLog={export:()=>JSON.stringify(ghostEvents,null,2),get events(){return ghostEvents;}};
+const ghostLogKey=()=>`iajedrez:ghostLog:${evaluationScope?evaluationScope+':':''}${studyId}`;
+let ghostEvents=[];try{ghostEvents=JSON.parse(localStorage.getItem(ghostLogKey())||'[]');if(!Array.isArray(ghostEvents))ghostEvents=[];}catch{ghostEvents=[];}
+function persistGhost(){try{localStorage.setItem(ghostLogKey(),JSON.stringify(ghostEvents));}catch{}}
+function recordGhostEvent(event,fields={}){const entry={event,...fields,...(new URLSearchParams(location.search).get('eyetrack')==='1'?{t:Date.now()}:{}),timestamp:new Date().toISOString()};ghostEvents.push(entry);persistGhost();return entry;}
+window.__ghostLog={export:()=>JSON.stringify(ghostEvents,null,2),persist:persistGhost,get events(){return ghostEvents;}};
 const label=(ply,san=game?.sans[ply-1])=>ply===0?'Posición inicial':`${Math.ceil(ply/2)}${ply%2?'.':'…'} ${es(san)}`;
 /* Notación figurativa para «Jugadas y variantes»: Dxd7 → ♕xd7 (el color del icono es el del bando).
    El lector de pantalla sigue oyendo la inicial en español (D, T, A, C, R); los peones no llevan icono. */
@@ -255,6 +256,11 @@ function showMobilePanel(name){const layout=document.querySelector('.layout');if
 function currentPosition(){return state.practice?.position||state.line?.position||game.positions[state.cursor];}
 // Read-only snapshot metadata for evaluation; never mutates navigation or play.
 window.IAjedrezViewState=()=>({study:studyId,cursor:state.cursor,view:state.view,selected_thread:state.secondary?.id||null,query_context:queryContext&&{...queryContext},board_fen:game?currentPosition()?.fen||null:null,variant:state.line?{base:state.line.base,offset:state.line.offset,moves:state.line.moves}:null,practice:state.practice?{base:state.practice.base,moves:state.practice.moves}:null});
+if(new URLSearchParams(location.search).get('evaluation')==='1')window.IAjedrezEvaluation={
+ ready:()=>!!game,
+ expected(){const color=window.IHCEvaluation?.session.usability?.participant.bando||userColor,rows=(report?.rows||[]).filter(r=>(r.ply%2?'w':'b')===color),first=rows.filter(r=>severityOf(r)==='grave').sort((a,b)=>a.ply-b.ply)[0],row=currentRow()||first,next=nextPending();return {game:studyId,bando:color,primer_error_ply:first?.ply??null,error_ply:row?.ply??null,jugada_real:row?label(row.ply):null,jugada_real_uci:row?.move??null,alternativa:row?.best?.san?.[0]??null,alternativa_uci:row?.best?.pv?.[0]??null,siguiente_error_ply:next?.ply??null,board_fen:game?currentPosition()?.fen:null};},
+ beginParticipant(scope,color){evaluationScope=scope;conversationStore=null;conversationErrorShown=false;threads=[];stepChats=[];nextThread=nextStepChat=1;chainSeen={};pendingChat=null;queryContext=contextAnchor=null;returnLine=returnLearn=null;selected='';reviewed.clear();lastReviewed=null;backStack.length=0;userColor=color;userConfirmed=false;reviewSide='user';ghostEvents=[];clarificationLogged.clear();nextGhostSuggestion=null;state={cursor:0,view:'chain',filter:'all',step:0,secondary:null,line:null,practice:null};$('question').value='';restoreConversation();saveReviewed();resetGhostIdle();InterviewUI.headers();render();}
+};
 function renderBoard(){if(!game)return;const pos=currentPosition(),practice=state.practice,line=state.line;
   let last=practice?.moves.at(-1)||(line?line.moves[line.offset-1]:state.explaining?null:game.moves[state.cursor-1]);
  let html='';for(let rank=8;rank>=1;rank--)for(const file of 'abcdefgh'){

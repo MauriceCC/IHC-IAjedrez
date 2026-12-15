@@ -14,7 +14,7 @@ function severityOf(row){
  if(row.kind==='Error')return 'error';
  return 'grave';
 }
-const storeKey=name=>`iajedrez:${name}:${studyId}`;
+const storeKey=name=>`iajedrez:${name}:${typeof evaluationScope!=='undefined'&&evaluationScope?evaluationScope+':':''}${studyId}`;
 function readStore(name,fallback){try{const v=localStorage.getItem(storeKey(name));return v?JSON.parse(v):fallback;}catch{return fallback;}}
 function writeStore(name,value){try{localStorage.setItem(storeKey(name),JSON.stringify(value));}catch{}}
 const reviewed=new Set();// se carga en initDisplaySettings, cuando studyId ya existe

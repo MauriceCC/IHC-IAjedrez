@@ -88,7 +88,7 @@
    }catch(error){failed=true;dirty=true;meta.capture_error='No se pudo registrar esta vista; sus coordenadas no se utilizarán para el mapa: '+error.message;}
   }
   function context(point,t){
-   const run=evaluation.activeRun,identity={session_id:session.id,task_id:run?.task_id||null,run_id:run?.id||null,method_id:run?.method_id||null,phase:'evaluation'};
+    const run=evaluation.protocol?.activeRun||evaluation.activeRun,identity={session_id:session.id,task_id:run?.task_id||null,run_id:run?.id||null,method_id:run?.method_id||null,phase:'evaluation'};
    if(stopped||hiddenUI())return {...identity,view_id:null,context_valid:false,context_reason:'evaluador_o_calibracion',viewport:viewport(),scroll:scrollState()};
    const visual=viewport();if(visual.scale!==1||visual.offsetLeft!==0||visual.offsetTop!==0)return {...identity,view_id:null,context_valid:false,context_reason:'viewport_visual_no_admitido',viewport:visual,scroll:scrollState()};
    if(current&&!dirty){const liveScroll=scrollState();if(current.viewport.width!==innerWidth||current.viewport.height!==innerHeight||current.viewport.dpr!==devicePixelRatio||current.viewport.scale!==(root.visualViewport?.scale||1)||JSON.stringify(current.scroll)!==JSON.stringify(liveScroll))mark();}
