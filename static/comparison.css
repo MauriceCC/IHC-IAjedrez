@@ -1,0 +1,36 @@
+/* Tarjeta del modo comparación paso a paso (?comparison=1). Sin el flag no existe ningún .cmp-*. */
+.cmp-card{margin:4px 0 16px;padding:14px;border:1px solid #cddbee;border-radius:12px;background:#f8fbff;color:#1e2834;outline:none}
+.cmp-card:focus-visible{box-shadow:0 0 0 3px #80a8ff}
+.cmp-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;margin-bottom:8px}
+.cmp-head h3{margin:0;font-size:14px}
+.cmp-switch{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:650;color:#24569b;cursor:pointer}
+.cmp-switch input{width:16px;height:16px;accent-color:#1d62d8}
+.cmp-tag{margin:0 0 10px;padding:6px 9px;border-left:3px solid #c9a23a;background:#fff6dc;color:#5c4400;font-size:12px;line-height:1.5;border-radius:0 6px 6px 0}
+.cmp-boards{display:grid;grid-template-columns:repeat(2,minmax(0,330px));gap:14px;justify-content:center}
+.cmp-side{margin:0;min-width:0}
+.cmp-side figcaption{display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-bottom:6px;font-size:13px}
+.cmp-mat{font-size:12px;font-weight:750;padding:2px 7px;border-radius:6px;background:#eef2f7;color:#33455a;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cmp-mat.neg{background:#fdecec;color:#8f1d2a}.cmp-mat.pos{background:#e8f6ef;color:#1f6a56}
+.cmp-board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;width:100%;border:1px solid #c4cfdd;border-radius:5px;overflow:hidden;container-type:inline-size}
+.cmp-sq{position:relative;display:grid;place-items:center;aspect-ratio:1}
+.cmp-sq.l{background:#f0eee7}.cmp-sq.d{background:#93aeb8}
+.cmp-sq.from{background:#f3d587}.cmp-sq.to{background:#c4d890}
+.cmp-sq.changed::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 2px #1d62d8b3;pointer-events:none}
+.cmp-board .piece{font-size:10.5cqi;line-height:1}
+.cmp-sentence{margin:8px 0 0;font-size:13px;line-height:1.5;min-height:3em}
+.cmp-end{display:inline-block;margin:4px 0 0;padding:1px 7px;border-radius:5px;background:#eef2f7;color:#56657a;font-size:11px;font-weight:700}
+.cmp-nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;margin:12px 0 4px}
+.cmp-nav .nav-arrow:disabled{opacity:.4;cursor:default}
+.cmp-count{min-width:84px;text-align:center;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.cmp-big{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;flex-basis:100%}
+.cmp-big button,.cmp-close button{border:1px solid #bcd0ee;background:#fff;color:#1d55a5;border-radius:7px;padding:5px 9px;font:inherit;font-size:12px;font-weight:650;cursor:pointer}
+.cmp-big button:hover,.cmp-close button:hover{background:#eaf3ff}
+.cmp-eval{margin:8px 0;font-size:12px;color:#56657a}.cmp-eval summary{cursor:pointer;font-weight:650}.cmp-eval p{margin:6px 0 0;line-height:1.5}
+.cmp-close{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid #dde6f1;font-size:13px}
+.cmp-close>span{font-weight:750;margin-right:4px}
+.cmp-close button[aria-pressed="true"]{background:#e3eeff}
+.cmp-close.done{color:#1f6a56;font-weight:650}
+/* «Evaluación como referencia» plegada dentro de la respuesta */
+.cmp-fold>summary{cursor:pointer;font-size:13px;font-weight:700;color:#33455a}
+.cmp-fold[open]>summary{margin-bottom:6px}
+@media(max-width:660px){.cmp-boards{gap:8px}.cmp-sentence{font-size:12px}}

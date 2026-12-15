@@ -289,7 +289,7 @@ window.IAjedrezViewState=()=>({study:studyId,cursor:state.cursor,view:state.view
 if(new URLSearchParams(location.search).get('evaluation')==='1')window.IAjedrezEvaluation={
  ready:()=>!!game,
  expected(){const color=window.IHCEvaluation?.session.usability?.participant.bando||userColor,rows=(report?.rows||[]).filter(r=>(r.ply%2?'w':'b')===color),first=rows.filter(r=>severityOf(r)==='grave').sort((a,b)=>a.ply-b.ply)[0],row=currentRow()||first,next=nextPending();return {game:studyId,bando:color,primer_error_ply:first?.ply??null,error_ply:row?.ply??null,jugada_real:row?label(row.ply):null,jugada_real_uci:row?.move??null,alternativa:row?.best?.san?.[0]??null,alternativa_uci:row?.best?.pv?.[0]??null,siguiente_error_ply:next?.ply??null,pending_error_plies:errorRows().filter(r=>!reviewed.has(r.ply)&&r.ply!==row?.ply).map(r=>r.ply),board_fen:game?currentPosition()?.fen:null};},
- beginParticipant(scope,color){evaluationScope=scope;conversationStore=null;conversationErrorShown=false;threads=[];stepChats=[];nextThread=nextStepChat=1;chainSeen={};pendingChat=null;queryContext=contextAnchor=null;returnLine=returnLearn=null;selected='';reviewed.clear();lastReviewed=null;errorsMarked=false;backStack.length=0;userColor=color;userConfirmed=false;reviewSide='user';ghostEvents=[];clarificationLogged.clear();nextGhostSuggestion=null;state={cursor:0,view:'chain',filter:'all',step:0,secondary:null,line:null,practice:null};$('question').value='';restoreConversation();saveReviewed();resetGhostIdle();InterviewUI.headers();render();}
+ beginParticipant(scope,color){evaluationScope=scope;conversationStore=null;conversationErrorShown=false;threads=[];stepChats=[];nextThread=nextStepChat=1;chainSeen={};pendingChat=null;queryContext=contextAnchor=null;returnLine=returnLearn=null;selected='';reviewed.clear();lastReviewed=null;errorsMarked=false;ComparisonUI.reset();backStack.length=0;userColor=color;userConfirmed=false;reviewSide='user';ghostEvents=[];clarificationLogged.clear();nextGhostSuggestion=null;state={cursor:0,view:'chain',filter:'all',step:0,secondary:null,line:null,practice:null};$('question').value='';restoreConversation();saveReviewed();resetGhostIdle();InterviewUI.headers();render();}
 };
 function renderBoard(){if(!game)return;const pos=currentPosition(),practice=state.practice,line=state.line;
   let last=practice?.moves.at(-1)||(line?line.moves[line.offset-1]:state.explaining?null:game.moves[state.cursor-1]);
@@ -397,15 +397,15 @@ function sectionLines(thread,index){
 function secondary(){
   const selectedThread=state.secondary||threads.at(-1)||null;
   return `<ol class="conversation">${threads.map(t=>{
-   const a=t.answer,on=t.id===selectedThread?.id,sections=threadSections(t);
-   const steps=sections.map((section,i)=>`<li id="section-${t.id}-${esc(section.id)}" class="step explanation-section" data-section-id="${esc(section.id)}" data-consult-ply="${section.target_ply||a.target_ply||0}"><span class="timeline-node" aria-hidden="true"></span><h3 id="section-title-${t.id}-${i}" class="explanation-title"><button type="button" class="section-position" data-consult-position="${section.target_ply||a.target_ply||0}">${esc(section.title)}</button></h3><div class="step-details explanation-copy">${section.paragraphs.map(paragraph=>`<p>${fmt(paragraph)}</p>`).join('')}</div><div class="section-variants">${sectionLines(t,i)}</div>${stepChat(t,i)}</li>`).join('');
+   const a=t.answer,on=t.id===selectedThread?.id,sections=ComparisonUI.displaySections(threadSections(t));
+   const steps=sections.map((section,i)=>section.folded?`<li id="section-${t.id}-${esc(section.id)}" class="step explanation-section cmp-folded" data-section-id="${esc(section.id)}"><span class="timeline-node" aria-hidden="true"></span><details class="cmp-fold"><summary class="explanation-title">${esc(section.title)}</summary><div class="step-details explanation-copy">${section.paragraphs.map(paragraph=>`<p>${fmt(paragraph)}</p>`).join('')}</div></details></li>`:!section.paragraphs.length&&ComparisonUI.enabled?'':`<li id="section-${t.id}-${esc(section.id)}" class="step explanation-section" data-section-id="${esc(section.id)}" data-consult-ply="${section.target_ply||a.target_ply||0}"><span class="timeline-node" aria-hidden="true"></span><h3 id="section-title-${t.id}-${i}" class="explanation-title"><button type="button" class="section-position" data-consult-position="${section.target_ply||a.target_ply||0}">${esc(section.title)}</button></h3><div class="step-details explanation-copy">${section.paragraphs.map(paragraph=>`<p>${fmt(paragraph)}</p>`).join('')}</div><div class="section-variants">${sectionLines(t,i)}</div>${stepChat(t,i)}</li>`).join('');
    const diagnostic=`<details class="explanation-source"><summary>Sobre esta explicación</summary><p>${esc(a.limits||'El motor ayuda a comparar opciones; sus resultados no son una garantía de juego perfecto.')}</p><p>${esc(a.source||'Explicación basada en la información disponible.')}${a.engine?' · '+esc(a.engine):''}${a.generated_at?' · '+esc(a.generated_at):''}</p></details>`;
    const row=report?.rows.find(r=>r.ply===a.target_ply),followups=[];
    if(suggestionsEnabled&&row?.best?.san?.length){followups.push({label:'Ver la alternativa',question:`¿Qué alternativa era mejor en ${label(row.ply)}?`},{label:'Comparar con el motor',question:`Compara ${label(row.ply)} con la alternativa del motor.`});}
    const next=suggestionsEnabled?nextPending():null;
    if(next)followups.push({label:`Siguiente error (${label(next.ply)})`,next:true});
     const followupHtml=followups.length?`<div class="question-suggestions followup-suggestions" data-aoi="chips" aria-label="Consultas de seguimiento">${followups.slice(0,3).map(f=>`<button type="button" ${f.next?`data-followup-next="${next.ply}"`:`data-followup="${esc(f.question)}" data-thread="${t.id}"`}>${esc(f.label)}</button>`).join('')}</div>`:'';
-   return `<li id="t-${t.id}" class="conv-item ${on?'selected':''}"><div class="chat-msg user"><p>${esc(questionTitle(t.question))}</p></div><div class="explanation-body"><ol class="explanation-timeline">${steps}</ol>${t.learn?learnCard(t.learn):''}${diagnostic}</div>${followupHtml}</li>`;
+   return `<li id="t-${t.id}" class="conv-item ${on?'selected':''}"><div class="chat-msg user"><p>${esc(questionTitle(t.question))}</p></div><div class="explanation-body">${ComparisonUI.card(t)}<ol class="explanation-timeline">${steps}</ol>${t.learn?learnCard(t.learn):''}${diagnostic}</div>${followupHtml}</li>`;
  }).join('')}</ol>`;
 }
 const inChain=()=>state.view==='chain'&&!state.practice&&!state.line&&!!threads.length;
@@ -459,7 +459,7 @@ function resetConversation(){
  if(!threads.length&&!stepChats.length&&!queryContext&&!$('question').value.trim()&&!reviewed.size)return;
  if(!confirm('¿Reiniciar la conversación? Se borrarán todas las consultas y respuestas, y el contador de revisados volverá a cero.'))return;
  threads=[];stepChats=[];nextThread=1;nextStepChat=1;chainSeen={};pendingChat=null;clarificationLogged.clear();
- queryContext=null;contextAnchor=null;nextGhostSuggestion=null;turnsSinceUseful=0;backStack.length=0;reviewed.clear();lastReviewed=null;saveReviewed();setErrorsMarked(false);
+ queryContext=null;contextAnchor=null;nextGhostSuggestion=null;turnsSinceUseful=0;backStack.length=0;reviewed.clear();lastReviewed=null;saveReviewed();setErrorsMarked(false);ComparisonUI.reset();
  state={cursor:state.practice||state.line?focusPly():state.cursor,view:'chain',filter:state.filter,step:0,secondary:null,line:null,practice:null};
  returnLine=returnLearn=null;selected='';$('question').value='';resetGhostIdle();recordGhostEvent('conversation_reset',{});
  render();$('results').scrollTop=0;$('question').focus();
@@ -473,6 +473,7 @@ function bind(){
  $('mode-bar').onclick=e=>{if(e.target.closest('[data-exit-mode]'))exitMode();};
    $('composer-context').onclick=()=>{if(queryContext)removeQueryContext();};
   $('ghost-accept').onclick=acceptGhost;
+  ComparisonUI.bind();
   $('preset-errors').onclick=()=>{if(!busy&&game)ask(MARK_ERRORS_PROMPT);};
   $('question').addEventListener('input',()=>{document.querySelector('.send').classList.toggle('ready',!!$('question').value.trim());resetGhostIdle();refreshGhost({userEdited:true});});
   $('question').addEventListener('compositionstart',()=>{composing=true;refreshGhost();});
