@@ -43,16 +43,9 @@ function progressCounts(){
  return SEVERITY.map(s=>{const list=rows.filter(r=>severityOf(r)===s.id);return {...s,total:list.length,done:list.filter(r=>reviewed.has(r.ply)).length};}).filter(s=>s.total);
 }
 function renderProgress(){
- renderPlayerContext();
  if(!report)return;
- const box=$('progress');
- const counts=progressCounts(),total=counts.reduce((a,c)=>a+c.total,0),done=counts.reduce((a,c)=>a+c.done,0);
- const pulse=lastReviewed;lastReviewed=null;
- const pulsing=pulse&&severityOf(report.rows.find(r=>r.ply===pulse));
- box.hidden=!counts.length;
- box.innerHTML=`<div class="progress-chips">${counts.map(c=>`<button type="button" class="progress-chip sev-${c.id} ${c.done===c.total?'complete':''} ${pulsing===c.id?'pulse':''}" data-next-cat="${c.id}" title="${c.done===c.total?'Ir a un error revisado':'Ir al siguiente error pendiente'}" aria-label="${c.name}: ${c.done} de ${c.total} revisados. Seleccionar jugada"><span class="sev-symbol" aria-hidden="true">${c.symbol}</span>${c.short} <b>${c.done}/${c.total}</b>${c.done===c.total?' <span aria-hidden="true">✓</span>':''}</button>`).join('')}</div><div class="progress-total" aria-label="Revisados ${done} de ${total} errores">Revisados <b>${done}/${total}</b><span class="mini-bar" aria-hidden="true"><span style="width:${total?done/total*100:100}%"></span></span></div>`;
- const totalLabel=box.querySelector('.progress-total');totalLabel.title='Una jugada cuenta como revisada solo cuando consultas sobre ella o abres su explicación. Navegar por el tablero no cuenta.';totalLabel.tabIndex=0;totalLabel.setAttribute('aria-label',`Revisados ${done} de ${total}. ${totalLabel.title}`);
- progressTotals={done,total};
+ const counts=progressCounts();
+ progressTotals={done:counts.reduce((a,c)=>a+c.done,0),total:counts.reduce((a,c)=>a+c.total,0)};
 }
 
 /* ---------- Historial de navegación (Atrás) ---------- */

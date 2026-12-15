@@ -47,7 +47,7 @@ def run():
         expect(page.locator('#t-1 .followup-suggestions button')).to_have_count(3)
         row=page.locator('#tree .tree-entry.selected')
         expect(row.locator('.query-count')).to_have_text('1 consulta')
-        assert row.locator('.query-count').bounding_box()['y']>=row.locator('.tree-error-link').bounding_box()['y']+row.locator('.tree-error-link').bounding_box()['height']
+        assert row.locator('.query-count').bounding_box()['y']>=row.locator('.tree-move-row').bounding_box()['y']+row.locator('.tree-move-row').bounding_box()['height']
         assert row.locator('.move-san').evaluate("e=>getComputedStyle(e).whiteSpace==='nowrap'&&e.getBoundingClientRect().height<30")
         assert row.locator('.tree-move-row').bounding_box()['y']>=page.locator('.tree-lanes').bounding_box()['y']+page.locator('.tree-lanes').bounding_box()['height']
         assert page.locator('.tree-lanes').bounding_box()['y']<=page.locator('.tree-scroll').bounding_box()['y']+1

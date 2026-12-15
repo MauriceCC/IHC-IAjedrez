@@ -35,7 +35,7 @@ def run():
         page.locator('#recording-agree').check();page.locator('#recording-share').click()
         page.wait_for_function("IHCEvaluation.session.recording.status==='grabando'")
         page.keyboard.press('Control+Alt+s')
-        page.locator('.player-context summary').click();page.locator('[data-player="w"]').click();page.locator('#tree [data-error-ply="31"]').click();page.wait_for_timeout(450);page.keyboard.press('Control+Alt+l')
+        page.evaluate('choosePlayer("w")');page.locator('#tree [data-ply="31"]').click();page.wait_for_timeout(450);page.keyboard.press('Control+Alt+l')
         page.keyboard.press('Control+Alt+s');page.wait_for_timeout(200);page.keyboard.press('Control+Alt+p');page.wait_for_timeout(200);page.keyboard.press('Control+Alt+p');page.wait_for_timeout(200);page.keyboard.press('Control+Alt+l')
         page.keyboard.press('Control+Alt+s');page.locator('#question').fill('¿Por qué 16. e4 fue un error grave?');page.locator('#question').press('Enter');expect(page.locator('#t-1')).to_be_visible();page.wait_for_function('!busy');page.wait_for_timeout(350);page.keyboard.press('Control+Alt+y');page.keyboard.press('Control+Alt+h')
         page.keyboard.press('Control+Alt+s');page.locator('#t-1 [data-followup]').first.click();expect(page.locator('#t-2')).to_be_visible();page.wait_for_function('!busy');page.locator('[data-line-thread="2"][data-answer-line="0"]').click();page.wait_for_function('!!state.line');page.wait_for_timeout(350);page.keyboard.press('Escape');page.keyboard.press('Control+Alt+l')

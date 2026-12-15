@@ -1,0 +1,39 @@
+/* Tablero de tamaño fijo: ocupa el mayor espacio posible y solo cambia al redimensionar la ventana.
+   Antes se calculaba con 100cqh (altura libre del panel), así que la leyenda, la barra de modo o los
+   contadores lo encogían. Ahora el tamaño sale únicamente de la ventana (dvh/vw) y del espacio fijo que
+   ocupan cabecera, jugadores, leyenda (con hueco reservado), navegación y pie. */
+@media(min-width:661px){
+ :root{
+  /* Barra superior 71 + márgenes 36 + borde 2 + cabecera 45 + jugadores 2×27 + separaciones
+     + coordenadas 20 + leyenda 38 + navegación (subtítulo de hasta 2 líneas) 82 + pie 32 + holgura. */
+  --board-chrome:432px;
+  --tree-col:clamp(200px,15vw,250px);
+  --right-min:380px;
+  /* Columna del tablero = casillas + coordenadas (22) + márgenes del panel (26). */
+  --board-extra:48px;
+ }
+ .board-panel .board-main{container-type:normal;overflow:hidden;justify-content:center;gap:7px}
+ .board-panel .board-frame{width:calc(var(--board-size) + 22px);max-width:none;flex:none}
+ .board-panel .chessboard{width:var(--board-size);height:var(--board-size)}
+ .board-panel .board-info{max-width:calc(var(--board-size) + 22px)}
+ /* La leyenda tiene siempre su hueco reservado: aparecer o desaparecer no mueve ni encoge el tablero. */
+ .board-panel .board-mode-hint{position:static;flex:none;width:calc(var(--board-size) + 22px);max-width:100%;height:38px;margin:0;overflow:hidden;box-sizing:border-box;display:flex;align-items:center}
+ .board-panel .board-mode-hint[hidden]{display:flex;visibility:hidden}
+ .piece{font-size:clamp(16px,10cqi,92px)}
+ /* La navegación usa todo el ancho de la columna y su subtítulo no pasa de dos líneas: altura acotada. */
+ .board-panel .board-controls{max-width:none}
+ .board-panel .move-current{min-width:0;flex:1}
+ .board-panel #move-subtitle{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
+ .board-panel .sample-tag{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+}
+/* Tres columnas: árbol · tablero · respuestas. */
+@media(min-width:1021px){
+ :root{--board-size:max(160px,min(calc(100dvh - var(--board-chrome)),calc(100vw - var(--tree-col) - var(--right-min) - 120px)))}
+ /* Mínimo de 400 px para que la navegación no se apriete cuando la ventana es baja. */
+ .layout{grid-template-columns:var(--tree-col) max(calc(var(--board-size) + var(--board-extra)),min(400px,calc(100vw - var(--tree-col) - var(--right-min) - 68px))) minmax(var(--right-min),1fr)}
+}
+/* Dos columnas: tablero a la izquierda (dos filas) · árbol y respuestas a la derecha. */
+@media(min-width:661px) and (max-width:1020px){
+ :root{--board-size:max(160px,min(calc(100dvh - var(--board-chrome)),calc(50vw - 90px)))}
+ .layout{grid-template-columns:calc(var(--board-size) + var(--board-extra)) minmax(0,1fr)}
+}

@@ -1,0 +1,78 @@
+/* «Jugadas y variantes» como lista de partida: «1. d4 | c6».
+   Cada jugada ocupa una casilla del color de su bando: blanca con tinta oscura, negra con tinta blanca.
+   Se carga después de explanation-timeline.css y sustituye los dos carriles jugador/rival. */
+#tree.tree-list{margin:0;padding:0;border:0}
+#tree.tree-list::before,#tree.tree-list::after,#tree .tree-entry::before{content:none}
+#tree .tree-entry,#tree .tree-entry.player-move,#tree .tree-entry.rival-move{margin:0}
+
+/* Cabecera fija: número · Blancas · Negras */
+#tree .tree-lanes.move-head{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1fr);gap:4px;align-items:center;margin:0 0 8px;padding:7px 0;min-height:0}
+#tree .move-head>span{max-width:none;justify-content:flex-start;text-align:left}
+#tree .move-no-head{color:var(--muted);font-size:11px;text-align:right;padding-right:2px}
+
+#tree .start-entry{margin:0 0 6px}
+
+/* Una fila por número de jugada */
+#tree .move-pair{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1fr);gap:4px;align-items:start;margin:0 0 6px}
+#tree .move-no{align-self:center;text-align:right;padding-right:2px;font-size:13px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* Casilla de la jugada */
+#tree .move-pair .tree-move-row{position:relative;display:flex;flex-direction:row;align-items:center;gap:2px;min-height:32px;padding:0;border:1px solid #cfd8e3;border-radius:7px;background:#fff;color:#1e2834}
+#tree .move-pair .black-move>.tree-move-row{background:#171c24;border-color:#171c24;color:#fff}
+#tree .move-pair .tree-move-row>.tree-move{flex:1;min-width:0;min-height:30px;justify-content:flex-start;flex-direction:row;text-align:left;padding:4px 6px;border:0;border-radius:6px;background:transparent;color:inherit;box-shadow:none;font-weight:650}
+#tree .move-pair .white-move>.tree-move-row:hover{background:#f2f6fc}
+#tree .move-pair .black-move>.tree-move-row:hover{background:#2b3442}
+#tree .move-pair .tree-move:focus-visible{outline:2px solid var(--blue,#216bdc);outline-offset:1px}
+
+/* Estados: seleccionada (anillo azul, se conserva el color del bando), contexto consultado y resaltado */
+#tree .move-pair .tree-entry.selected>.tree-move-row{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--blue,#216bdc)}
+#tree .move-pair .tree-entry.context-selected:not(.selected)>.tree-move-row{box-shadow:0 0 0 2px #9cbcf0}
+#tree .move-pair .tree-entry.ghost-highlight>.tree-move-row{box-shadow:inset 4px 0 #c64242}
+#tree .move-pair .tree-entry.ghost-highlight.selected>.tree-move-row{box-shadow:inset 4px 0 #c64242,0 0 0 2px #fff,0 0 0 4px var(--blue,#216bdc)}
+
+/* Errores marcados con «Señala mis errores e imprecisiones.»: la casilla toma el color de la severidad (sin icono) */
+#tree .move-pair .mark-grave>.tree-move-row{background:#8f1d2a;border-color:#8f1d2a;color:#fff}
+#tree .move-pair .mark-error>.tree-move-row{background:#f0892c;border-color:#f0892c;color:#1e2834}
+#tree .move-pair .mark-inacc>.tree-move-row{background:#f8e07c;border-color:#e2c75a;color:#1e2834}
+#tree .move-pair .mark-grave>.tree-move-row:hover{background:#a52536}
+#tree .move-pair .mark-error>.tree-move-row:hover{background:#f39a48}
+#tree .move-pair .mark-inacc>.tree-move-row:hover{background:#fae89a}
+html.hc #tree .move-pair .mark-grave .tree-move{color:#fff}
+html.hc #tree .move-pair .mark-error .tree-move,html.hc #tree .move-pair .mark-inacc .tree-move{color:#0b1626}
+#tree .mark-legend{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:-2px 0 8px;font-size:10.5px;font-weight:700}
+#tree .mark-legend>span{padding:2px 6px;border-radius:5px}
+#tree .mark-legend .mark-grave{background:#8f1d2a;color:#fff}
+#tree .mark-legend .mark-error{background:#f0892c;color:#1e2834}
+#tree .mark-legend .mark-inacc{background:#f8e07c;color:#1e2834}
+#tree .mark-legend .mark-clear{margin-left:auto;border:0;background:none;padding:2px 0;color:var(--blue,#216bdc);font-size:10.5px;font-weight:700;text-decoration:underline;cursor:pointer}
+#tree .move-pair .rev-mark{color:#1f6a56}
+#tree .move-pair .black-move .rev-mark,#tree .move-pair .mark-grave .rev-mark{color:#7fd6b6}
+
+/* Figuras: siempre la silueta de contorno con el color de la tinta de la casilla */
+#tree .fig{color:currentColor}
+
+#tree .move-pair .query-count-row{justify-content:flex-start;padding:3px 0 0}
+#tree .move-pair .empty-move{visibility:hidden}
+
+/* Consultas de una jugada: fila completa debajo de la pareja */
+#tree .pair-queries{margin:2px 0 8px 28px;border-left:2px solid #b7cef4;border-right:0;padding:0 0 0 10px}
+#tree .pair-queries .query-link{justify-content:flex-start;text-align:left}
+
+html.hc #tree .move-pair .white-move .tree-move{color:#0b1626}
+html.hc #tree .move-pair .black-move .tree-move{color:#fff}
+
+/* Columna estrecha (escritorio pequeño): jugada más compacta para que «♕xe7+ ✓» quepa en la casilla */
+@media(min-width:661px) and (max-width:1320px){
+ #tree .move-pair{grid-template-columns:20px minmax(0,1fr) minmax(0,1fr);gap:3px}
+ #tree .tree-lanes.move-head{grid-template-columns:20px minmax(0,1fr) minmax(0,1fr);gap:3px}
+ #tree .move-no{font-size:11.5px;padding-right:0}
+ #tree .move-pair .tree-move-row>.tree-move{padding:4px 3px 4px 4px;font-size:12px;letter-spacing:-.01em}
+ #tree .move-pair .rev-mark{font-size:10px}
+ #tree .pair-queries{margin-left:23px}
+}
+
+/* Prompt precalculado sobre el campo de consulta */
+.preset-prompts{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.preset-prompt{border:1px solid #bcd0ee;background:#f2f7ff;color:#1d55a5;border-radius:999px;padding:5px 11px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.preset-prompt:hover{background:#e3eeff}
+.preset-prompt:focus-visible{outline:2px solid var(--blue,#216bdc);outline-offset:2px}

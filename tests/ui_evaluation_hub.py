@@ -60,7 +60,7 @@ def run():
             else:page.locator('#recording-no').click()
             page.locator('#hub-start').click()
             expect(page.locator('#hub-instruction')).to_have_text('Abre el primer error grave de la partida.')
-            page.locator('#tree [data-error-ply="31"]').click()
+            page.locator('#tree [data-ply="31"]').click()
             page.wait_for_function('IHCEvaluation.session.usability.runs[0]?.resultado==="lograda"')
             assert page.evaluate('!userConfirmed && !IHCEvaluation.session.events.some(e=>e.event==="bando_elegido")')
             page.locator('#hub-start').click();expect(page.locator('#hub-start')).to_have_text('Terminar tarea 2');page.wait_for_timeout(150);page.locator('#hub-start').click()

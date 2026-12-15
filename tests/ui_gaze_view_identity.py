@@ -54,16 +54,6 @@ def run():
             assert view() == first, (selector, first, view())
         assert page.evaluate('IHCEvaluation.session.gaze_views.views.length') == count
         assert page.evaluate('GazeHeatmapCore.analyse(IHCEvaluation.session).attention_ms') > before
-        # Direct decoration changes do not even invalidate the context. The
-        # saved DOM omits the pulse, while the live animation is left intact.
-        page.evaluate("document.querySelector('.progress-chip').classList.add('pulse')")
-        page.clock.run_for(60)
-        assert page.evaluate('IHCEvaluation.gazeContext.context().context_valid')
-        assert page.locator('.progress-chip.pulse').count() == 1
-        assert page.evaluate("[...IHCEvaluation.gazeContext.frames.values()].every(html=>!html.includes(' pulse'))")
-        page.evaluate("document.querySelector('.progress-chip').classList.remove('pulse')")
-        page.clock.run_for(800)
-        assert view() == first
         # Real content, scroll and board changes MUST still create separate views.
         page.locator('#question').fill('Una pregunta distinta')
         page.clock.run_for(800)

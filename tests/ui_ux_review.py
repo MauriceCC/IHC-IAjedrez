@@ -27,7 +27,9 @@ def run():
         page.goto('http://localhost:8765/?game=entrevista')
         page.wait_for_function('window.IAjedrezViewState && game')
         expect(page.locator('.initial-overview')).to_contain_text('Victoria de negras')
-        expect(page.locator('.initial-overview [data-question]')).to_have_count(3)
+        expect(page.locator('.initial-overview [data-question]')).to_have_count(4)
+        expect(page.locator('.initial-overview [data-question]').first).to_have_text('Señala mis errores e imprecisiones.')
+        expect(page.locator('#progress, #player-context')).to_have_count(0)
         assert page.evaluate('threads.length===0 && reviewed.size===0')
         page.locator('#tree [data-ply="31"]').click()
         assert page.evaluate('reviewed.size')==0
@@ -36,7 +38,6 @@ def run():
         expect(page.locator('#current-move')).to_have_text('Antes de 5. Ag5')
         expect(page.locator('#composer-context')).to_contain_text('5. Ag5')
         assert page.evaluate('[...reviewed]')==[9]
-        expect(page.locator('.progress-total')).to_have_attribute('title',__import__('re').compile('Navegar por el tablero no cuenta'))
         expect(page.locator('#tree [data-ply="9"]')).to_have_attribute('aria-current','step')
         assert page.evaluate('currentPosition().fen===game.positions[8].fen')
         expect(page.locator('#t-1 .explanation-title')).to_have_text(['Qué cambia en la posición','Mejor alternativa y por qué','Evaluación como referencia','Compruébalo en el tablero'])
@@ -73,14 +74,10 @@ def run():
         expect(page.locator('#branch-2')).to_be_visible()
         expect(page.locator('#current-move')).to_have_text('Antes de 6. Dd2')
         assert page.evaluate('[...reviewed].sort((a,b)=>a-b)')==[9,11]
-        page.locator('#player-context summary').click()
-        page.locator('[data-player="b"]').click()
+        page.evaluate('choosePlayer("b")')
         expect(page.locator('.player-name').first).to_contain_text('Kuanynsh · Tú')
-        expect(page.locator('#player-context')).to_contain_text('sin análisis; no significa que no haya errores')
-        page.locator('#player-context summary').click()
-        expect(page.locator('#analyse-side')).to_be_visible()
         assert page.evaluate('errorRows().length')==0
-        page.locator('#review-side').select_option('rival')
+        page.evaluate("reviewSide='rival';render()")
         assert page.evaluate('errorRows().every(r=>r.ply%2===1) && progressTotals.done===2')
         expect(page.locator('#move-subtitle')).to_contain_text(__import__('re').compile('ventaja|posición equilibrada'))
         page.reload()
@@ -93,7 +90,8 @@ def run():
         fresh.goto('http://localhost:8765/?game=entrevista')
         expect(fresh.locator('.initial-overview')).to_be_visible()
         fresh.screenshot(path='/tmp/opencode/iajedrez-ux-inicio.png')
-        fresh.locator('.initial-overview [data-question]').first.click()
+        # La primera sugerencia es el prompt precalculado; la segunda pregunta por una jugada concreta.
+        fresh.locator('.initial-overview [data-question]').nth(1).click()
         expect(fresh.locator('.conv-item')).to_have_count(1)
         assert fresh.evaluate('reviewed.size===1 && currentPosition().fen===game.positions[focusPly()-1].fen')
         expect(fresh.locator('#tree .query-link')).to_have_count(1)

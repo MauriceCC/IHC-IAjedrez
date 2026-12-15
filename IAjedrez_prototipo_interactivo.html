@@ -408,6 +408,8 @@ html.hc .result-area a,html.hc .ext-link{text-decoration:underline}
 }
 </style>
 <link rel="stylesheet" href="/static/explanation-timeline.css?v=ux3-nodes-1">
+<link rel="stylesheet" href="/static/move-list.css?v=move-list-2">
+<link rel="stylesheet" href="/static/board-size.css?v=board-1">
 </head>
 <body>
 <header class="topbar">
@@ -436,7 +438,6 @@ html.hc .result-area a,html.hc .ext-link{text-decoration:underline}
   </section>
   <section class="panel board-panel" aria-label="Tablero de ajedrez">
     <div class="panel-header"><h2 class="panel-title" id="board-title">Posición de la partida</h2><div id="mode-bar" class="mode-bar" hidden></div><span class="subtle" id="side-to-move">Turno: negras</span></div>
-    <div id="progress" class="progress-wrap" data-aoi="contadores" role="group" aria-label="Errores por tipo" hidden></div>
     <div class="board-main">
       <div class="board-info"><div class="player"><span class="player-icon black" aria-hidden="true">♟</span><span><span class="player-name">santoshglklklk</span> <span class="player-meta">· 804</span></span></div><span class="subtle">26 oct. 2026</span></div>
       <div class="board-frame"><div class="ranks" aria-hidden="true"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div><div class="chessboard" id="board" data-aoi="tablero" role="group" aria-label="Posición de ajedrez luego de la jugada seleccionada"></div><div class="files" aria-hidden="true"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div></div>
@@ -451,6 +452,7 @@ html.hc .result-area a,html.hc .ext-link{text-decoration:underline}
     <div id="results" class="result-area" data-aoi="respuesta" tabindex="0" role="region" aria-labelledby="result-title" aria-live="polite" aria-atomic="false"></div>
     <form class="composer" id="ask-form" data-aoi="entrada">
       <div class="composer-top"><label class="composer-label" for="question">Tu consulta</label><button type="button" class="composer-context" id="composer-context" aria-pressed="false" style="border:0;cursor:pointer;font-family:inherit">Chat general · cualquier jugada</button></div>
+      <div class="preset-prompts"><button type="button" class="preset-prompt" id="preset-errors" title="Colorea en «Jugadas y variantes» tus errores e imprecisiones">Señala mis errores e imprecisiones.</button></div>
       <div class="compose-controls"><div class="question-editor"><div class="question-input-wrap"><div id="autocomplete-ghost" class="autocomplete-ghost" aria-hidden="true"></div><textarea id="question" class="question" rows="1" maxlength="6000" required aria-describedby="ghost-help" placeholder="Pregunta sobre la partida…"></textarea></div><div id="ghost-controls" class="ghost-controls"><span>Completar sugerencia: <kbd>Tab</kbd></span><button id="ghost-accept" type="button">Usar sugerencia</button></div></div><button class="send" type="submit">Enviar consulta</button></div>
       <span id="ghost-help" class="sr-only" aria-live="polite"></span>
       <div id="notice" class="notice" role="status"></div>
@@ -477,15 +479,15 @@ html.hc .result-area a,html.hc .ext-link{text-decoration:underline}
 <script src="/static/study-ui.js?v=evaluar-1"></script>
 <script src="/static/gemini-ui.js?v=evaluar-1"></script>
 <script src="/static/evaluation-ui.js?v=ux2-5"></script>
-<script src="/static/ihc-ui.js?v=protocol-5"></script>
+<script src="/static/ihc-ui.js?v=marks-1"></script>
 <script src="/static/prompt-suggestions.js?v=prompt-v1"></script>
 <script src="/static/ghost-suggestions.js?v=ux2-5"></script>
 <script src="/static/explanation-core.js?v=timeline-1"></script>
 <script src="/static/conversation-store.js?v=timeline-1"></script>
 <script src="/static/chat-intents.js?v=timeline-1"></script>
 <script src="/static/review-teaching.js?v=ux2-5"></script>
-<script src="/static/player-context.js?v=ux-6"></script>
-<script src="/static/review.js?v=evaluation-hub-1"></script>
+<script src="/static/player-context.js?v=marks-1"></script>
+<script src="/static/review.js?v=marks-1"></script>
 <script src="/static/download-study.js"></script>
 <script src="/static/evaluation-bootstrap.js?v=task1-no-colour-1"></script>
 </body>

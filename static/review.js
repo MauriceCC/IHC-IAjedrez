@@ -57,11 +57,41 @@ function persistGhost(){try{localStorage.setItem(ghostLogKey(),JSON.stringify(gh
 function recordGhostEvent(event,fields={}){const t=window.IHCEvaluation?.now()??Date.now(),entry={event,...fields,...(window.IHCEvaluation||new URLSearchParams(location.search).get('eyetrack')==='1'?{t}:{}),timestamp:new Date(t).toISOString()};ghostEvents.push(entry);persistGhost();return entry;}
 window.__ghostLog={export:()=>JSON.stringify(ghostEvents,null,2),persist:persistGhost,get events(){return ghostEvents;}};
 const label=(ply,san=game?.sans[ply-1])=>ply===0?'Posición inicial':`${Math.ceil(ply/2)}${ply%2?'.':'…'} ${es(san)}`;
-/* Notación figurativa para «Jugadas y variantes»: Dxd7 → ♕xd7 (el color del icono es el del bando).
-   El lector de pantalla sigue oyendo la inicial en español (D, T, A, C, R); los peones no llevan icono. */
-function figurine(letter,white){const glyph=symbols[white?letter:letter.toLowerCase()];return `<span class="fig ${white?'fig-white':'fig-black'}" aria-hidden="true">${glyph}\uFE0E</span><span class="sr-only">${es(letter)}</span>`;}
-const labelHTML=ply=>{if(ply===0)return 'Posición inicial';const san=game.sans[ply-1],white=ply%2===1;return `${Math.ceil(ply/2)}${white?'.':'…'} `+esc(san).replace(/^([KQRBN])/,(m,l)=>figurine(l,white)).replace(/=([QRBN])/,(m,l)=>'='+figurine(l,white));};
+/* Notación figurativa para «Jugadas y variantes»: Dxd7 → ♕xd7, e4 → ♙e4. Se usa la silueta de contorno
+   con el color del texto de la casilla: tinta oscura en la casilla blanca y blanca en la negra.
+   El lector de pantalla sigue oyendo la inicial en español (D, T, A, C, R); el peón no lleva inicial. */
+function figurine(letter,white){return `<span class="fig ${white?'fig-white':'fig-black'}${letter==='P'?' fig-pawn':''}" aria-hidden="true">${symbols[letter]}\uFE0E</span>${letter==='P'?'':`<span class="sr-only">${es(letter)}</span>`}`;}
+const sanHTML=ply=>{const san=game.sans[ply-1],white=ply%2===1,promo=s=>s.replace(/=([QRBN])/,(m,l)=>'='+figurine(l,white));return /^[a-h]/.test(san)?figurine('P',white)+promo(esc(san)):promo(esc(san).replace(/^([KQRBN])/,(m,l)=>figurine(l,white)));};
+const labelHTML=ply=>ply===0?'Posición inicial':`${Math.ceil(ply/2)}${ply%2===1?'.':'…'} `+sanHTML(ply);
 const severityOrder={grave:0,error:1,inacc:2};
+/* Prompt precalculado: «Señala mis errores e imprecisiones.» colorea en «Jugadas y variantes» las casillas
+   de las jugadas del bando del usuario que Stockfish clasificó. Hasta pedirlo, las casillas solo llevan el color del bando. */
+const MARK_ERRORS_PROMPT='Señala mis errores e imprecisiones.';
+const isMarkErrorsQuestion=q=>/\b(?:senala|senalame|marca|marcame|muestra|muestrame|resalta|colorea)\b.*\berrores\b/.test(ChatIntents.normalize(q));
+const markedKey=()=>`errors-marked:${ExplanationCore.signature(game.pgn)}`;
+let errorsMarked=false;
+function restoreErrorsMarked(){errorsMarked=readStore(markedKey(),false)===true;}
+function setErrorsMarked(value){errorsMarked=value;writeStore(markedKey(),value);}
+async function askMarkErrors(question){
+ if(busy)return;let added=null;
+ await action(async()=>{
+  await ensureReport();
+  const coverage=sideCoverage(userColor);if(coverage.analysed<coverage.total)await completeSideAnalysis(userColor);
+  const rows=sideRows(userColor).filter(r=>severityOf(r)).sort((a,b)=>a.ply-b.ply),side=userColor==='w'?'blancas':'negras';
+  setErrorsMarked(true);
+  const groups=SEVERITY.map(s=>({...s,list:rows.filter(r=>severityOf(r)===s.id)})).filter(g=>g.list.length);
+  const paragraphs=rows.length?[`Marqué ${rows.length} ${rows.length===1?'jugada tuya':'jugadas tuyas'} (${side}) en «Jugadas y variantes»: rojo oscuro para errores graves, naranja para errores y amarillo para imprecisiones.`,...groups.map(g=>`${g.name} (${g.symbol}): ${g.list.map(r=>label(r.ply)).join(', ')}.`),'Pulsa una casilla coloreada para ver esa posición y pregunta por qué fue un error.']:[`No encontré errores ni imprecisiones en tus jugadas (${side}) en este análisis.`];
+  const first=groups[0]?.list.slice().sort((a,b)=>b.priority-a.priority)[0];
+  const answer=ExplanationCore.attach({question,paragraphs,highlightPlys:[],intents:['marcar_errores'],contributions:[],target_ply:0,suggestion:first?`¿Por qué ${label(first.ply)} fue ${({grave:'un error grave',error:'un error',inacc:'una imprecisión'})[severityOf(first)]}?`:null,source:`Clasificación de ${report.engine||'Stockfish'} guardada para esta partida; el color indica la caída estimada de la evaluación.`});
+  added={id:nextThread++,question,answer,context:{...clone({...state,line:null,practice:null,secondary:null}),queryContext:null},ply:0,learn:null};
+  threads.push(added);remember();
+  state={cursor:state.cursor,view:'chain',filter:state.filter,step:0,secondary:added,line:null,practice:null};returnLine=returnLearn=null;selected='';
+ },'Buscando tus errores e imprecisiones…');
+ if(!added)return;
+ nextGhostSuggestion=added.answer.suggestion;recordUsefulTurn(added.answer);
+ $('question').value='';resetGhostIdle();render();showMobilePanel('tree-panel');
+ document.getElementById('t-'+added.id)?.scrollIntoView({block:'nearest'});
+}
 function contextWorstRow(context=queryContext){
  if(!report||!context)return null;
  return report.rows.filter(r=>r.ply>=context.start&&r.ply<=context.end&&severityOf(r))
@@ -259,7 +289,7 @@ window.IAjedrezViewState=()=>({study:studyId,cursor:state.cursor,view:state.view
 if(new URLSearchParams(location.search).get('evaluation')==='1')window.IAjedrezEvaluation={
  ready:()=>!!game,
  expected(){const color=window.IHCEvaluation?.session.usability?.participant.bando||userColor,rows=(report?.rows||[]).filter(r=>(r.ply%2?'w':'b')===color),first=rows.filter(r=>severityOf(r)==='grave').sort((a,b)=>a.ply-b.ply)[0],row=currentRow()||first,next=nextPending();return {game:studyId,bando:color,primer_error_ply:first?.ply??null,error_ply:row?.ply??null,jugada_real:row?label(row.ply):null,jugada_real_uci:row?.move??null,alternativa:row?.best?.san?.[0]??null,alternativa_uci:row?.best?.pv?.[0]??null,siguiente_error_ply:next?.ply??null,pending_error_plies:errorRows().filter(r=>!reviewed.has(r.ply)&&r.ply!==row?.ply).map(r=>r.ply),board_fen:game?currentPosition()?.fen:null};},
- beginParticipant(scope,color){evaluationScope=scope;conversationStore=null;conversationErrorShown=false;threads=[];stepChats=[];nextThread=nextStepChat=1;chainSeen={};pendingChat=null;queryContext=contextAnchor=null;returnLine=returnLearn=null;selected='';reviewed.clear();lastReviewed=null;backStack.length=0;userColor=color;userConfirmed=false;reviewSide='user';ghostEvents=[];clarificationLogged.clear();nextGhostSuggestion=null;state={cursor:0,view:'chain',filter:'all',step:0,secondary:null,line:null,practice:null};$('question').value='';restoreConversation();saveReviewed();resetGhostIdle();InterviewUI.headers();render();}
+ beginParticipant(scope,color){evaluationScope=scope;conversationStore=null;conversationErrorShown=false;threads=[];stepChats=[];nextThread=nextStepChat=1;chainSeen={};pendingChat=null;queryContext=contextAnchor=null;returnLine=returnLearn=null;selected='';reviewed.clear();lastReviewed=null;errorsMarked=false;backStack.length=0;userColor=color;userConfirmed=false;reviewSide='user';ghostEvents=[];clarificationLogged.clear();nextGhostSuggestion=null;state={cursor:0,view:'chain',filter:'all',step:0,secondary:null,line:null,practice:null};$('question').value='';restoreConversation();saveReviewed();resetGhostIdle();InterviewUI.headers();render();}
 };
 function renderBoard(){if(!game)return;const pos=currentPosition(),practice=state.practice,line=state.line;
   let last=practice?.moves.at(-1)||(line?line.moves[line.offset-1]:state.explaining?null:game.moves[state.cursor-1]);
@@ -284,14 +314,20 @@ function revealSelection(){const scroller=document.querySelector('.tree-scroll')
 /* Consultas en «Jugadas y variantes»: cada pregunta principal y, debajo, las hechas dentro de sus pasos. */
 function queryLinks(ply){return threads.filter(t=>t.ply!==null&&t.ply===ply).map(t=>`<button type="button" class="tree-move query-link" data-thread="${t.id}">↳ ${esc(questionTitle(t.question))}</button>`+stepChats.filter(c=>c.threadId===t.id).map(c=>`<button type="button" class="tree-move query-link step-query-link" data-step-chat="${c.id}" title="Consulta del paso ${c.step+1}">↳ <span class="step-query-no">Paso ${c.step+1}</span> ${esc(c.question)}</button>`).join('')).join('');}
 function openStepChat(c){const t=threads.find(t=>t.id===c.threadId);if(!t)return;const index=c.sectionId?threadSections(t).findIndex(s=>s.id===c.sectionId):c.step;if(index<0)return;sectionUI(t,index).branches[c.id]=true;openThread(t);if(c.answer.target_ply){consultMove(c.answer.target_ply);renderBoard();renderTree();renderQueryContext();}const branch=document.getElementById('branch-'+c.id);branch?.querySelector('summary')?.focus({preventScroll:true});branch?.scrollIntoView({block:'nearest'});saveConversation();}
-function treeLanes(){const name=c=>esc(game.headers[c==='w'?'White':'Black']||(c==='w'?'Blancas':'Negras')),rival=userColor==='w'?'b':'w',side=c=>c==='w'?'blancas':'negras';return `<div class="tree-lanes"><span class="lane-player" title="${userConfirmed?'Tus jugadas':'Bando provisional'} (${side(userColor)})"><i class="lane-dot ${side(userColor)}" aria-hidden="true"></i><span class="lane-text"><b>${userConfirmed?'Tú':side(userColor)}</b><small>${name(userColor)}</small></span></span><span class="lane-rival" title="${userConfirmed?'Jugadas del rival':'Otro bando'} (${side(rival)})"><span class="lane-text"><b>${userConfirmed?'Rival':side(rival)}</b><small>${name(rival)}</small></span><i class="lane-dot ${side(rival)}" aria-hidden="true"></i></span></div>`;}
+/* «Jugadas y variantes» en filas «N. blancas negras»: casilla blanca con tinta oscura y casilla negra con tinta blanca. */
+function treeLanes(){const lane=c=>{const mine=c===userColor,side=c==='w'?'blancas':'negras',who=mine?(userConfirmed?'Tus jugadas':'Bando provisional'):(userConfirmed?'Jugadas del rival':'Otro bando');return `<span class="lane-${c==='w'?'white':'black'} ${mine?'lane-player':'lane-rival'}" title="${who} (${side})"><i class="lane-dot ${side}" aria-hidden="true"></i><span class="lane-text"><b>${c==='w'?'Blancas':'Negras'}${userConfirmed?(mine?' · Tú':' · Rival'):''}</b><small>${esc(game.headers[c==='w'?'White':'Black']||side)}</small></span></span>`;};return `<div class="tree-lanes move-head"><span class="move-no-head" aria-hidden="true">#</span>${lane('w')}${lane('b')}</div>${errorsMarked?`<div class="mark-legend" aria-label="Leyenda de errores marcados"><span class="mark-grave">Grave</span><span class="mark-error">Error</span><span class="mark-inacc">Imprecisión</span><button type="button" class="mark-clear" data-clear-marks title="Quitar los colores de errores">Quitar</button></div>`:''}`;}
+function treeEntry(ply,highlighted){
+ if(ply>game.moves.length)return '<div class="tree-entry empty-move" aria-hidden="true"></div>';
+ const color=ply%2?'w':'b',row=report?.rows.find(r=>r.ply===ply),qs=threads.filter(t=>t.ply===ply);
+ const sev=errorsMarked&&color===userColor?severityOf(row):null;
+ const quality=sev&&({grave:'Error grave',error:'Error',inacc:'Imprecisión'})[sev];
+ const selectedContext=queryContext&&ply>=queryContext.start&&ply<=queryContext.end;
+ return `<div class="tree-entry ${color==='w'?'white-move':'black-move'} ${color===userColor?'player-move':'rival-move'} ${sev?`annotated-move mark-${sev}`:''} ${focusPly()===ply?'selected':''} ${selectedContext?'context-selected':''} ${highlighted.has(ply)?'ghost-highlight':''}"><div class="tree-move-row"><button type="button" class="tree-move" data-ply="${ply}" ${sev?`data-error-ply="${ply}" title="${quality}"`:''} ${focusPly()===ply?'aria-current="step"':''}><span class="move-san"><span class="sr-only">${Math.ceil(ply/2)}${ply%2?'.':'…'} </span>${sanHTML(ply)}${sev?`<span class="sr-only">, ${quality.toLowerCase()}</span>`:''}${sev&&reviewed.has(ply)?' <span class="rev-mark" title="Revisado" aria-label="revisado">✓</span>':''}</span></button></div>${qs.length?`<div class="query-count-row"><span class="query-count" title="Consultas vinculadas a esta jugada">${qs.length} ${qs.length===1?'consulta':'consultas'}</span></div>`:''}</div>`;
+}
 function renderTree(){if(!game)return;let html=treeLanes()+`<div class="tree-entry start-entry ${state.cursor===0&&!state.line&&!state.practice?'selected':''}">${button('Posición inicial','data-ply="0"')}${queryLinks(0)}</div>`;const highlighted=new Set([...threads,...stepChats].flatMap(t=>t.answer.highlightPlys||[]));
- for(let ply=1;ply<=game.moves.length;ply++){
-  const row=report?.rows.find(r=>r.ply===ply),qs=threads.filter(t=>t.ply===ply);
-   const sev=severityOf(row),sym=sev&&SEVERITY.find(s=>s.id===sev).symbol;
-   const quality=sev&&({grave:'Error grave',error:'Error',inacc:'Imprecisión'})[sev];
-   const selectedContext=queryContext&&ply>=queryContext.start&&ply<=queryContext.end;
-     html+=`<div class="tree-entry ${ply%2?'white-move':'black-move'} ${(ply%2?'w':'b')===userColor?'player-move':'rival-move'} ${sev?'annotated-move':''} ${focusPly()===ply?'selected':''} ${selectedContext?'context-selected':''} ${highlighted.has(ply)?'ghost-highlight':''}"><div class="tree-move-row"><button type="button" class="tree-move" data-ply="${ply}" ${focusPly()===ply?'aria-current="step"':''}><span class="move-san">${labelHTML(ply)}${sev&&reviewed.has(ply)?' <span class="rev-mark" title="Revisado" aria-label="revisado">✓</span>':''}</span></button>${sev?`<button type="button" class="flag tree-error-link tree-node-badge sev-${sev}" data-error-ply="${ply}" title="${quality}" aria-label="${quality} de ${esc(label(ply))}. Seleccionar jugada.">${sym}</button>`:''}</div>${qs.length?`<div class="query-count-row"><span class="query-count" title="Consultas vinculadas a esta jugada">${qs.length} ${qs.length===1?'consulta':'consultas'}</span></div><div class="branch-wrap">${queryLinks(ply)}</div>`:''}</div>`;
+ for(let ply=1;ply<=game.moves.length;ply+=2){
+  html+=`<div class="move-pair"><span class="move-no" aria-hidden="true">${Math.ceil(ply/2)}.</span>${treeEntry(ply,highlighted)}${treeEntry(ply+1,highlighted)}</div>`;
+  for(const p of [ply,ply+1])if(p<=game.moves.length&&threads.some(t=>t.ply===p))html+=`<div class="branch-wrap pair-queries ${p%2?'white-queries':'black-queries'}" data-for-ply="${p}"><div class="branch-label">Consultas · ${esc(label(p))}</div>${queryLinks(p)}</div>`;
  }
  if(state.line)html+=`<div class="branch-wrap"><div class="branch-label">Variante en el tablero</div><span>${esc(state.line.name)}</span>${button('Volver al análisis','data-back-line')}</div>`;
  $('tree').innerHTML=html;
@@ -378,11 +414,11 @@ function initialOverview(){
  const coverage=sideCoverage(userColor),rows=sideRows(userColor),grave=rows.filter(r=>severityOf(r)==='grave').sort((a,b)=>a.ply-b.ply),name=game.headers[userColor==='w'?'White':'Black'];
  const result={'1-0':'Victoria de blancas','0-1':'Victoria de negras','1/2-1/2':'Tablas'}[game.headers.Result]||'Resultado no registrado';
  const candidates=[...grave,...rows.filter(r=>severityOf(r)&&severityOf(r)!=='grave').sort((a,b)=>b.priority-a.priority)].slice(0,3);
- const questions=candidates.map(r=>`¿Por qué ${label(r.ply)} fue ${severityOf(r)==='grave'?'un error grave':severityOf(r)==='error'?'un error':'una imprecisión'}?`);
- if(questions.length<3)questions.push('¿Qué conviene mirar primero al analizar una posición?');
- if(questions.length<3&&candidates[0])questions.push(`¿Qué alternativa era mejor en ${label(candidates[0].ply)}?`);
- if(questions.length<2)questions.push('¿Cuánto valen las piezas?');
- return `<section class="initial-overview" aria-label="Resumen inicial de la partida"><h3>Tu partida ya está cargada</h3><p>${esc(game.headers.White)} — ${esc(game.headers.Black)}<br><strong>${esc(result)} · ${esc(game.headers.Result)}</strong></p><p>${userConfirmed?`Estás revisando a ${esc(name)} (${userColor==='w'?'blancas':'negras'}).`:'Confirma tu bando en el panel del tablero. Este resumen muestra blancas provisionalmente.'}</p><p>${coverage.analysed?`${grave.length} errores graves ${coverage.analysed===coverage.total?'en este bando':`entre las ${coverage.analysed} jugadas analizadas`}${grave.length?`: ${grave.map(r=>esc(label(r.ply))).join(', ')}`:'.'}`:'Este bando todavía no tiene análisis. Completa su análisis desde el panel del tablero para localizar sus errores.'}</p>${suggestionsEnabled?`<h4>¿Por dónde quieres empezar?</h4><div class="question-suggestions">${questions.slice(0,3).map(q=>button(esc(q),`data-question="${esc(q)}"`)).join('')}</div>`:''}<p class="hint">Puedes escribir tu propia pregunta. Tus consultas aparecerán como hilos bajo su jugada.</p></section>`;
+ const questions=[MARK_ERRORS_PROMPT,...candidates.map(r=>`¿Por qué ${label(r.ply)} fue ${severityOf(r)==='grave'?'un error grave':severityOf(r)==='error'?'un error':'una imprecisión'}?`)];
+ if(questions.length<4)questions.push('¿Qué conviene mirar primero al analizar una posición?');
+ if(questions.length<4&&candidates[0])questions.push(`¿Qué alternativa era mejor en ${label(candidates[0].ply)}?`);
+ if(questions.length<3)questions.push('¿Cuánto valen las piezas?');
+ return `<section class="initial-overview" aria-label="Resumen inicial de la partida"><h3>Tu partida ya está cargada</h3><p>${esc(game.headers.White)} — ${esc(game.headers.Black)}<br><strong>${esc(result)} · ${esc(game.headers.Result)}</strong></p><p>${userConfirmed?`Estás revisando a ${esc(name)} (${userColor==='w'?'blancas':'negras'}).`:'Este resumen muestra las jugadas de blancas.'}</p><p>${coverage.analysed?`${grave.length} errores graves ${coverage.analysed===coverage.total?'en este bando':`entre las ${coverage.analysed} jugadas analizadas`}${grave.length?`: ${grave.map(r=>esc(label(r.ply))).join(', ')}`:'.'}`:`Este bando todavía no tiene análisis. Pulsa «${MARK_ERRORS_PROMPT}» para analizarlo y localizar sus errores.`}</p>${suggestionsEnabled?`<h4>¿Por dónde quieres empezar?</h4><div class="question-suggestions">${questions.slice(0,4).map(q=>button(esc(q),`data-question="${esc(q)}"`)).join('')}</div>`:''}<p class="hint">Puedes escribir tu propia pregunta. Tus consultas aparecerán como hilos bajo su jugada.</p></section>`;
 }
 function renderResult(){$('result-title').textContent=state.practice?'Práctica':'Concatenar';
   let html=state.practice?learning():threads.length?secondary():initialOverview();
@@ -403,7 +439,7 @@ async function askContextDetail(question,ply){
  },'Buscando un detalle nuevo sobre esta posición…');
  if(!added)return;$('question').value='';resetGhostIdle();render();revealSelection();showMobilePanel('right-panel');document.getElementById('t-'+added.id)?.scrollIntoView({block:'nearest'});
 }
-async function ask(question){question=question.trim();if(!question||busy)return;const explicit=questionPly(question),selectedContext=explicit?{start:explicit,end:explicit}:clone(queryContext),hadObject=PromptSuggest.hasObject(question);recordGhostEvent('prompt_sent',{texto:question,tenia_contexto:!!selectedContext,tenia_objeto:hadObject,editado_tras_aceptar:!!acceptedPromptText&&editedAfterAcceptance});if(hadObject)specificPromptsSent++;acceptedPromptText=null;editedAfterAcceptance=false;ghostDismissed=false;currentGhost=null;clearTimeout(ghostTimer);const detailPly=explicit||contextTargetPly(selectedContext);if(detailPly&&historyForMove(detailPly).length&&GhostSuggest.questionKind(question)){await askContextDetail(question,detailPly);return;}if(useIntents(question)){await askTaskMock(question,selectedContext);return;}let added=null;
+async function ask(question){question=question.trim();if(!question||busy)return;if(isMarkErrorsQuestion(question)){recordGhostEvent('prompt_sent',{texto:question,precalculado:question===MARK_ERRORS_PROMPT});await askMarkErrors(question);return;}const explicit=questionPly(question),selectedContext=explicit?{start:explicit,end:explicit}:clone(queryContext),hadObject=PromptSuggest.hasObject(question);recordGhostEvent('prompt_sent',{texto:question,tenia_contexto:!!selectedContext,tenia_objeto:hadObject,editado_tras_aceptar:!!acceptedPromptText&&editedAfterAcceptance});if(hadObject)specificPromptsSent++;acceptedPromptText=null;editedAfterAcceptance=false;ghostDismissed=false;currentGhost=null;clearTimeout(ghostTimer);const detailPly=explicit||contextTargetPly(selectedContext);if(detailPly&&historyForMove(detailPly).length&&GhostSuggest.questionKind(question)){await askContextDetail(question,detailPly);return;}if(useIntents(question)){await askTaskMock(question,selectedContext);return;}let added=null;
    await action(async()=>{const currentState=state.secondary?clone(state.secondary.context):clone({...state,line:null,practice:null,secondary:null});const contextLabelForRequest=selectedContext?contextLabel(selectedContext):null;const learnTarget=learnPly(question,selectedContext),refPly=questionPly(question);const contextPly=refPly||learnTarget||contextTargetPly(selectedContext);const answer=await api('review/query',{question,context:contextLabelForRequest,ply:contextPly,step:state.step});await ensureReport();await ensureTeaching(refPly||answer.target_ply);
     added={id:nextThread++,question,answer:prepareAnswer(answer),context:{...currentState,queryContext:clone(selectedContext)},ply:treePly(refPly||learnTarget||(selectedContext?threadPly(answer.target_ply,contextPly):answer.target_ply)),learn:learnTarget};threads.push(added);recordUsefulTurn(answer);if(new URLSearchParams(location.search).get('eyetrack')==='1')recordGhostEvent('assistant_response_shown',{thread_id:added.id});remember();
     state={cursor:refPly||learnTarget||(selectedContext?answer.target_ply:currentState.cursor),view:'chain',filter:state.filter,step:currentState.step||0,secondary:added,line:null,practice:null};returnLine=returnLearn=null;selected='';
@@ -423,7 +459,7 @@ function resetConversation(){
  if(!threads.length&&!stepChats.length&&!queryContext&&!$('question').value.trim()&&!reviewed.size)return;
  if(!confirm('¿Reiniciar la conversación? Se borrarán todas las consultas y respuestas, y el contador de revisados volverá a cero.'))return;
  threads=[];stepChats=[];nextThread=1;nextStepChat=1;chainSeen={};pendingChat=null;clarificationLogged.clear();
- queryContext=null;contextAnchor=null;nextGhostSuggestion=null;turnsSinceUseful=0;backStack.length=0;reviewed.clear();lastReviewed=null;saveReviewed();
+ queryContext=null;contextAnchor=null;nextGhostSuggestion=null;turnsSinceUseful=0;backStack.length=0;reviewed.clear();lastReviewed=null;saveReviewed();setErrorsMarked(false);
  state={cursor:state.practice||state.line?focusPly():state.cursor,view:'chain',filter:state.filter,step:0,secondary:null,line:null,practice:null};
  returnLine=returnLearn=null;selected='';$('question').value='';resetGhostIdle();recordGhostEvent('conversation_reset',{});
  render();$('results').scrollTop=0;$('question').focus();
@@ -432,17 +468,12 @@ function restoreLine(){if(returnLine){state=returnLine;queryContext=clone(state.
 function bind(){
   for(const [id,end] of [['first',false],['last',true]])$(id).onclick=()=>{if(!busy&&game){const ply=end?game.moves.length:0;selectQueryContext(ply);jump(ply,state.view,false);}};
 
- $('progress').onclick=e=>{
-  const category=e.target.closest('[data-next-cat]')?.dataset.nextCat;
-  if(!category||busy)return;
-  const row=nextPending(category)||errorRows().find(r=>severityOf(r)===category);
-   if(row){selectQueryContext(row.ply);showErrorInConcatenar(row.ply);}
- };
 
   $('move-subtitle').onclick=e=>{const b=e.target.closest('[data-error-ply]');if(b&&!busy){selectQueryContext(Number(b.dataset.errorPly));showErrorInConcatenar(Number(b.dataset.errorPly));}};
  $('mode-bar').onclick=e=>{if(e.target.closest('[data-exit-mode]'))exitMode();};
    $('composer-context').onclick=()=>{if(queryContext)removeQueryContext();};
   $('ghost-accept').onclick=acceptGhost;
+  $('preset-errors').onclick=()=>{if(!busy&&game)ask(MARK_ERRORS_PROMPT);};
   $('question').addEventListener('input',()=>{document.querySelector('.send').classList.toggle('ready',!!$('question').value.trim());resetGhostIdle();refreshGhost({userEdited:true});});
   $('question').addEventListener('compositionstart',()=>{composing=true;refreshGhost();});
   $('question').addEventListener('compositionend',()=>{composing=false;resetGhostIdle();refreshGhost({userEdited:true});});
@@ -477,7 +508,7 @@ function bind(){
   },{capture:true});
   window.addEventListener('resize',syncGhostLayer);
  document.querySelector('.mobile-panel-switch').onclick=e=>{const b=e.target.closest('[data-panel]');if(b)showMobilePanel(b.dataset.panel);};
-  $('tree').onclick=e=>{if(busy)return;const b=e.target.closest('button');if(!b)return;if(b.dataset.errorPly){selectQueryContext(Number(b.dataset.errorPly),e.shiftKey);showErrorInConcatenar(Number(b.dataset.errorPly));}else if(b.dataset.ply!==undefined){const ply=Number(b.dataset.ply);selectQueryContext(ply,e.shiftKey);jump(ply);}else if(b.dataset.stepChat){const c=stepChats.find(c=>c.id===Number(b.dataset.stepChat));if(c)openStepChat(c);return;}else if(b.dataset.thread){const t=threads.find(t=>t.id===Number(b.dataset.thread));{openThread(t);return;}remember();state={cursor:t.answer.target_ply,view:'chain',filter:state.filter,step:t.context.step,secondary:t,line:null,practice:null};returnLine=returnLearn=null;render();revealSelection();showMobilePanel('right-panel');}else if(b.hasAttribute('data-back-line'))restoreLine();};
+  $('tree').onclick=e=>{if(busy)return;const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-clear-marks')){setErrorsMarked(false);renderTree();return;}if(b.dataset.errorPly){selectQueryContext(Number(b.dataset.errorPly),e.shiftKey);showErrorInConcatenar(Number(b.dataset.errorPly));}else if(b.dataset.ply!==undefined){const ply=Number(b.dataset.ply);selectQueryContext(ply,e.shiftKey);jump(ply);}else if(b.dataset.stepChat){const c=stepChats.find(c=>c.id===Number(b.dataset.stepChat));if(c)openStepChat(c);return;}else if(b.dataset.thread){const t=threads.find(t=>t.id===Number(b.dataset.thread));{openThread(t);return;}remember();state={cursor:t.answer.target_ply,view:'chain',filter:state.filter,step:t.context.step,secondary:t,line:null,practice:null};returnLine=returnLearn=null;render();revealSelection();showMobilePanel('right-panel');}else if(b.hasAttribute('data-back-line'))restoreLine();};
  $('board').onclick=e=>{const b=e.target.closest('[data-square]');if(b)square(b.dataset.square);};
     $('results').onclick=e=>{if(busy||e.target.closest('a,summary'))return;const option=e.target.closest('[data-step-option]');if(option){recordGhostEvent('option_clicked',{texto:option.textContent.trim(),paso:Number(option.dataset.step)+1});askStep(option.dataset.stepOption,Number(option.dataset.step),Number(option.dataset.stepPly),Number(option.dataset.thread));return;}const follow=e.target.closest('[data-followup]');if(follow){recordGhostEvent('followup_clicked',{texto:follow.textContent.trim()});const parent=threads.find(t=>t.id===Number(follow.dataset.thread));queryContext=clone(parent?.context.queryContext||{start:parent?.answer.target_ply||0,end:parent?.answer.target_ply||0});contextAnchor=queryContext.start;renderQueryContext();ask(follow.dataset.followup);return;}const nextFollow=e.target.closest('[data-followup-next]');if(nextFollow){recordGhostEvent('followup_clicked',{texto:nextFollow.textContent.trim()});const target=Number(nextFollow.dataset.followupNext),row=report?.rows.find(r=>r.ply===target);if(row){selectQueryContext(row.ply);showErrorInConcatenar(row.ply);}return;}const filter=e.target.closest('[data-filter]');if(filter){state.filter=filter.dataset.filter;renderResult();$('results').querySelector(`[data-filter="${state.filter}"]`).focus({preventScroll:true});return;}const toggle=e.target.closest('[data-toggle-reviewed]');if(toggle){toggleReviewed(Number(toggle.dataset.toggleReviewed));renderTree();renderResult();return;}const pending=e.target.closest('[data-next-pending]');if(pending){const row=nextPending();if(row)jump(row.ply,'chain');return;}const preview=e.target.closest('[data-preview]');if(preview){action(()=>previewSuggestion(Number(preview.dataset.preview)));return;}const row=e.target.closest('[data-jump]');if(row){jump(Number(row.dataset.jump),'chain');return;}const b=e.target.closest('button');if(!b)return;
    if(b.dataset.chatLine){const [id,j]=b.dataset.chatLine.split(':').map(Number);action(()=>openLine(stepChats.find(c=>c.id===id).answer.lines[j]));return;}
@@ -508,5 +539,5 @@ function bind(){
    $('results').addEventListener('submit',e=>{const f=e.target.closest('[data-ask-step]');if(!f)return;e.preventDefault();const input=f.querySelector('input'),question=input.value.trim();if(!question)return;askStep(question,Number(f.dataset.askStep),Number(f.dataset.stepPly),Number(f.dataset.thread));});
  $('ask-form').onsubmit=e=>{e.preventDefault();ask($('question').value);};
 }
-async function start(){controls();initDisplaySettings();initShortcuts();try{game=await api('review/game');report=game.report||null;initPlayerContext();restoreConversation();restoreReviewed();InterviewUI.headers();bind();resetGhostIdle();render();}catch(e){$('results').innerHTML=`<div class="lesson-prompt">${esc(e.message)} Inicia el servidor local y recarga la página.</div>`;notice('No se pudo cargar la partida.',true);}}
+async function start(){controls();initDisplaySettings();initShortcuts();try{game=await api('review/game');report=game.report||null;initPlayerContext();restoreConversation();restoreReviewed();restoreErrorsMarked();InterviewUI.headers();bind();resetGhostIdle();render();}catch(e){$('results').innerHTML=`<div class="lesson-prompt">${esc(e.message)} Inicia el servidor local y recarga la página.</div>`;notice('No se pudo cargar la partida.',true);}}
 start();

@@ -22,10 +22,13 @@ with sync_playwright() as p:
     page.keyboard.press('/')
     expect(page.locator('#question')).to_be_focused()
 
-    grave = page.locator('.tree-error-link.sev-grave').first
+    assert page.locator('#tree .annotated-move').count() == 0
+    page.evaluate('setErrorsMarked(true);renderTree()')
+    grave = page.locator('#tree .mark-grave [data-error-ply]').first
     if grave.count() == 0:
-        grave = page.locator('.tree-error-link').first
+        grave = page.locator('#tree [data-error-ply]').first
     ply = grave.get_attribute('data-error-ply')
+    page.evaluate('setErrorsMarked(false);renderTree()')
     page.locator(f'.tree-move[data-ply="{ply}"]').click()
     expect(page.locator('#composer-context')).to_have_attribute('aria-pressed', 'true')
     expect(page.locator('#question')).to_have_attribute('placeholder', re.compile('Pregunta sobre esta jugada'))
