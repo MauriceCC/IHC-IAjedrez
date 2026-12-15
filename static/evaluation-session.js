@@ -4,7 +4,7 @@
  if(params.get('evaluation')!=='1'&&params.get('eyetrack')!=='1')return;
  if(root.IHCEvaluation)return;
  const C=root.EvaluationCore,S=root.EvaluationStore,session=S.create(params.get('pid'));
- const perfStart=performance.now(),now=()=>session.inicio_t+performance.now()-perfStart;
+  let perfStart=performance.now();const now=()=>session.inicio_t+performance.now()-perfStart;
  let activeRun=null,armed=null,finishOnClick=false,ended=false,backupTimer=null,persistenceError='',eyeLoading=null;
  const observers=new Set();
  const lastEnvironment=new Map();
@@ -37,7 +37,7 @@
    if(enabled&&activeRun)activeRun.interruptions.push({reason:'eye_activation',t:now()});
    if(enabled&&!root.EyeTracking){
     eyeLoading??=new Promise((resolve,reject)=>{
-      const script=document.createElement('script');script.src='/static/eyetrack.js?v=protocol-5';script.onload=resolve;script.onerror=()=>reject(Error('No se pudo cargar eye tracking.'));document.body.append(script);
+      const script=document.createElement('script');script.src='/static/eyetrack.js?v=evaluation-hub-1';script.onload=resolve;script.onerror=()=>reject(Error('No se pudo cargar eye tracking.'));document.body.append(script);
     });await eyeLoading;
    }
    if(root.EyeTracking){const ok=await root.EyeTracking.setEnabled(enabled);if(ok===false)throw Error('Termina la calibración antes de desactivar eye tracking.');}
@@ -98,8 +98,24 @@
     if(present)Promise.resolve(videoStop).then(()=>{if(session.recording?.chunk_count)return root.SessionReplay.open(session);if(session.eye?.gaze?.length)root.GazeHeatmap?.open(session);}).catch(error=>{console.error('No se pudo abrir la reproducción',error);if(session.eye?.gaze?.length)root.GazeHeatmap?.open(session);});
    }
  function exportData(){save();return {...session,analysis:analyse(),clock:{unit:'unix_ms',source:'Date.now anchor + performance.now monotonic',inicio_t:session.inicio_t},protocol:{onset_idle_ms:180,min_path_px:3,max_release_pause_ms:350,min_mt_ms:60,max_mt_ms:5000,width:'central chord of rectangular target along approach',throughput:'arithmetic mean of ID / observed_MT_seconds; geometric ID; not ISO effective throughput',fit:{min_samples:12,min_distinct_ID_rounded_0_1:4,min_ID_span:1,min_R2:.5,requires_nonnegative_intercept:true,requires_positive_slope:true},klm_variant:'K+B; M/H declared, not inferred; P classic or frozen pre-task Fitts prediction'}};}
- function eyeState(enabled){session.methods.eye=enabled;record('eye_state',{enabled});notify();}
- const api={session,now,record,setMethod,putTask,setDeviceProfile,armTask,startTask,finishTask,blocking,analyse,close,save,exportData,capture,eyeState,get activeRun(){return activeRun;},get armed(){return armed;},get persistenceError(){return persistenceError;},subscribe(fn){observers.add(fn);return ()=>observers.delete(fn);}};
+  function eyeState(enabled){session.methods.eye=enabled;record('eye_state',{enabled});notify();}
+  async function newParticipant(pid){
+   if(session.usability&&session.status==='activa')throw Error('Termina o abandona la sesión actual.');
+   if(session.usability&&!api.serverSaved)throw Error('Reintenta el guardado antes de cambiar de participante.');
+   if(document.getElementById('results')?.getAttribute('aria-busy')==='true')throw Error('Espera a que termine la respuesta.');
+   if(session.status==='activa')close({present:false});
+   if(session.recording)await api.recorder.stop();
+   api.recorder?.release();
+   root.EyeTracking?.stop();root.SessionReplay?.close();root.GazeHeatmap?.close();api.gazeContext?.stop();capture.stop();
+   document.querySelectorAll('.et-debug,.et-overlay,.et-cal,.et-calibration-report').forEach(el=>el.remove());
+   root.EyeTracking=null;root.__studyExport=null;root.__gazeLog=[];root.__gazeQuality=[];eyeLoading=null;
+   clearInterval(backupTimer);for(const key of Object.keys(session))delete session[key];Object.assign(session,S.create(pid));perfStart=performance.now();
+   api.protocol=null;api.localCleared=false;api.serverSaved=false;activeRun=armed=null;finishOnClick=ended=false;blockStart=null;blocks.clear();lastEnvironment.clear();capture.pid=pid;capture.reset();capture.setGoal(null);
+   api.recorder=root.SessionRecorder.create(api);api.gazeContext=root.GazeViews.create(api);
+   if(results)responseObserver.observe(results,{attributes:true,attributeFilter:['aria-busy']});
+   backupTimer=setInterval(save,10000);record('session_start');save();notify();return session;
+  }
+  const api={session,now,record,setMethod,putTask,setDeviceProfile,armTask,startTask,finishTask,blocking,analyse,close,save,exportData,capture,eyeState,newParticipant,get activeRun(){return activeRun;},get armed(){return armed;},get persistenceError(){return persistenceError;},subscribe(fn){observers.add(fn);return ()=>observers.delete(fn);}};
   root.IHCEvaluation=api;
   api.refreshCapture=refreshCapture;
   if(root.SessionRecorder)api.recorder=root.SessionRecorder.create(api);

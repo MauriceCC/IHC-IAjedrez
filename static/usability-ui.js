@@ -158,7 +158,6 @@
  panel.addEventListener('submit',event=>{if(event.target.id!=='ev-task-form')return;event.preventDefault();try{E.putTask(editorTask());render();}catch(e){error.textContent=e.message;}});
  panel.addEventListener('input',event=>{if(!event.target.closest('#ev-task-form'))return;try{const task=editorTask();const text=task.methods.map(m=>`${m.name}: ${fmt(C.klmEstimate(m,task.times).total_s)} s`).join(' · ');content.querySelector('#ev-preview').textContent=text;}catch{content.querySelector('#ev-preview').textContent='Revisa la secuencia y los tiempos.';}});
  const shortcuts=new AbortController();
- window.addEventListener('keydown',event=>{if(event.altKey&&event.shiftKey&&event.code==='KeyT'&&!panel.open){event.preventDefault();try{if(E.activeRun)E.finishTask('completada');else E.startTask();}catch(e){alert(e.message);}}},{signal:shortcuts.signal});
- E.subscribe(()=>{if(E.session.status==='finalizada')shortcuts.abort();});
+ window.addEventListener('keydown',event=>{if(event.altKey&&event.shiftKey&&event.code==='KeyT'&&!panel.open&&E.session.status==='activa'){event.preventDefault();try{if(E.activeRun)E.finishTask('completada');else E.startTask();}catch(e){alert(e.message);}}},{signal:shortcuts.signal});
  E.subscribe(()=>{if(refreshTimer)return;refreshTimer=setTimeout(()=>{refreshTimer=null;if(panel.open&&tab!==3&&document.activeElement?.closest('#evaluation-panel')===null)render();},500);});
 })(window);

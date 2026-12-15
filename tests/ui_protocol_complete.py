@@ -24,7 +24,7 @@ def run():
             r=client.request(req.method,url.path+('?' + url.query if url.query else ''),content=req.post_data_buffer,headers=headers)
             route.fulfill(status=r.status_code,body=r.content,content_type=r.headers.get('content-type','text/plain'))
         page.route('**/*',route)
-        page.goto('http://localhost:8765/?game=entrevista&evaluation=1&protocol=1&record=1')
+        page.goto('http://localhost:8765/?game=entrevista&evaluation=1&protocol=manual&record=1')
         expect(page.locator('#protocol-setup')).to_be_visible()
         expect(page.locator('#protocol-setup [name=pid]')).to_have_value('P01')
         page.locator('#protocol-setup [name=edad]').fill('25');page.locator('#protocol-setup [name=elo]').fill('1200');page.locator('#protocol-setup [name=experiencia]').fill('Fixture con experiencia básica')

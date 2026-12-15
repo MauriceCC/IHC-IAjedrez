@@ -11,7 +11,7 @@
  async function get(key){const base=await db();return new Promise((resolve,reject)=>{const req=base.transaction('frames').objectStore('frames').get(key);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
  function bounds(el){const r=el.getBoundingClientRect();return {left:r.left,top:r.top,width:r.width,height:r.height,right:r.right,bottom:r.bottom};}
  function viewport(){return {width:innerWidth,height:innerHeight,dpr:devicePixelRatio,scale:root.visualViewport?.scale||1,offsetLeft:root.visualViewport?.offsetLeft||0,offsetTop:root.visualViewport?.offsetTop||0,visualWidth:root.visualViewport?.width||innerWidth,visualHeight:root.visualViewport?.height||innerHeight};}
- function hiddenUI(){return !!document.querySelector('.et-cal,.et-overlay,[data-evaluation-ui][open]');}
+ function hiddenUI(){return !!document.querySelector('.et-cal,.et-overlay,[data-evaluation-ui][open]:not(#evaluation-hub)');}
  function css(){let result='';for(const sheet of document.styleSheets){try{result+=[...sheet.cssRules].filter(r=>![3,5].includes(r.type)).map(r=>r.cssText).join('\n');}catch{}}return result.replace(/url\(\s*(['"]?)(.*?)\1\s*\)/gi,(all,q,url)=>url.startsWith('#')||url.startsWith('data:')?all:'none');}
  function scrollState(){return {document:{x:scrollX,y:scrollY},containers:['.tree-scroll','#results','.layout'].map(selector=>{const el=document.querySelector(selector);return el?{selector,left:el.scrollLeft,top:el.scrollTop,width:el.clientWidth,height:el.clientHeight,scrollWidth:el.scrollWidth,scrollHeight:el.scrollHeight}:null;}).filter(Boolean)};}
  function regions(){
@@ -89,7 +89,8 @@
   }
   function context(point,t){
     const run=evaluation.protocol?.isPaused?null:evaluation.protocol?.activeRun||evaluation.activeRun,identity={session_id:session.id,task_id:run?.task_id||null,run_id:run?.id||null,method_id:run?.method_id||null,phase:'evaluation'};
-   if(stopped||hiddenUI())return {...identity,view_id:null,context_valid:false,context_reason:'evaluador_o_calibracion',viewport:viewport(),scroll:scrollState()};
+    if(stopped||hiddenUI())return {...identity,view_id:null,context_valid:false,context_reason:'evaluador_o_calibracion',viewport:viewport(),scroll:scrollState()};
+    if(point&&document.elementFromPoint(point.x,point.y)?.closest('[data-evaluation-ui]'))return {...identity,view_id:null,context_valid:false,context_reason:'evaluador_o_calibracion',viewport:viewport(),scroll:scrollState()};
    const visual=viewport();if(visual.scale!==1||visual.offsetLeft!==0||visual.offsetTop!==0)return {...identity,view_id:null,context_valid:false,context_reason:'viewport_visual_no_admitido',viewport:visual,scroll:scrollState()};
    if(current&&!dirty){const liveScroll=scrollState();if(current.viewport.width!==innerWidth||current.viewport.height!==innerHeight||current.viewport.dpr!==devicePixelRatio||current.viewport.scale!==(root.visualViewport?.scale||1)||JSON.stringify(current.scroll)!==JSON.stringify(liveScroll))mark();}
    if(dirty&&!failed&&!timer)timer=setTimeout(capture,125);

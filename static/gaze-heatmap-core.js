@@ -39,8 +39,17 @@
  function csv(session){const views=new Map((session.gaze_views?.views||[]).map(v=>[v.id,v]));return (session.eye?.gaze||[]).map(s=>{const v=views.get(s.view_id),vp=v?.viewport||s.viewport,scroll=v?.scroll||s.scroll;return {...s,viewport_x:s.x,viewport_y:s.y,viewport_width:vp?.width,viewport_height:vp?.height,dpr:vp?.dpr,zoom:vp?.scale,viewport_details:vp,document_scroll_x:scroll?.document.x,document_scroll_y:scroll?.document.y,container:s.container,container_local_x:s.local_x,container_local_y:s.local_y,container_content_x:s.content_x,container_content_y:s.content_y,scroll_containers:scroll?.containers,interface_state:v?.state};});}
   // Relative screen space combines modules, not their pieces/text. Raw samples
   // and per-view coordinates are never changed by this derived representation.
-  const screenSize=1000,globalScaleMs=5000;
+   const screenSize=1000,globalScaleMs=5000;
+   // Fixed perceptual scale: short observed stops must remain legible on video,
+   // not just leave almost-transparent blue pixels. Never normalise to the
+   // current frame's maximum: adding attention elsewhere cannot fade old heat.
+   // Values are Gaussian-weighted density, NOT measured fixation duration.
+   function globalHeatPixel(ms){
+    if(!Number.isFinite(ms)||ms<=0)return [0,0,0,0];
+    const value=Math.min(ms,globalScaleMs),strength=Math.log1p(value/50)/Math.log1p(globalScaleMs/50);
+    return [...color(strength),Math.round(235*-Math.expm1(-value/50))];
+   }
   function screenPoints(points,views){const byId=views instanceof Map?views:new Map((views||[]).map(v=>[v.id,v]));return points.flatMap(p=>{const vp=byId.get(p.view_id)?.viewport;if(!(vp?.width>0&&vp?.height>0&&p.weight_ms>0)||!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.y<0||p.x>vp.width||p.y>vp.height)return [];return [{...p,x:p.x/vp.width*screenSize,y:p.y/vp.height*screenSize}];});}
    function sessionTasks(session){return [...new Map([...(session.tasks||[]),...(session.usability?.tasks||[]).map(t=>({...t,name:t.nombre}))].map(t=>[t.id,t])).values()];}
-   return {maxGap,eligible,analyse,color,density,csv,screenPoints,screenSize,globalScaleMs,sessionTasks};
+    return {maxGap,eligible,analyse,color,density,csv,screenPoints,screenSize,globalScaleMs,globalHeatPixel,sessionTasks};
 });

@@ -6,7 +6,7 @@ import sys
 
 ROOT=Path(__file__).resolve().parents[1]
 PY=str(ROOT/'venv/bin/python')
-FILES=['ui_usability.py','ui_eyetrack.py','ui_session_replay.py','ui_recording_viewport.py','ui_gaze_heatmap.py','ui_global_heatmap.py','ui_gaze_view_identity.py','ui_usability_protocol.py','ui_semantic_protocol.py','ui_evaluation_archive.py','ui_usability_artifacts.py','ui_protocol_complete.py']
+FILES=['ui_usability.py','ui_eyetrack.py','ui_session_replay.py','ui_recording_viewport.py','ui_gaze_heatmap.py','ui_global_heatmap.py','ui_gaze_view_identity.py','ui_usability_protocol.py','ui_semantic_protocol.py','ui_evaluation_archive.py','ui_usability_artifacts.py','ui_protocol_complete.py','ui_evaluation_hub.py']
 commands=[('pytest',[PY,'-m','pytest','-q']),('node',['node','--test',*map(str,sorted((ROOT/'tests').glob('test_*.js')))])]+[(f,[PY,str(ROOT/'tests'/f)]) for f in FILES]
 def run(item):
     name,cmd=item;r=subprocess.run(cmd,cwd=ROOT,capture_output=True,text=True,timeout=240)

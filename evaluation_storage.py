@@ -6,8 +6,11 @@ import os
 import re
 import threading
 import uuid
+import time
+import math
 from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse
 
 router=APIRouter(prefix='/api/eval')
 ROOT=Path(__file__).parent/'data'/'evaluaciones'
@@ -83,7 +86,7 @@ def manifest(folder):
     if recording.get('chunk_count',0)>0:
         ext='mp4' if 'mp4' in recording.get('mime','') else 'webm';required.append('video_pantalla.'+ext)
         if s.get('usability',{}).get('video_heatmap_disponible',any(g.get('valid') is True for g in (s.get('eye') or {}).get('gaze',[]))):required.append('video_heatmap.'+s.get('usability',{}).get('video_heatmap_ext',ext))
-        else:unavailable.append('video_heatmap: no hay mirada sincronizada utilizable; no se fabrica vídeo con calor.')
+        else:unavailable.append('video_heatmap: generación pendiente a petición del evaluador.' if s.get('usability',{}).get('video_heatmap_pendiente') else 'video_heatmap: no hay mirada sincronizada utilizable; no se fabrica vídeo con calor.')
     else:unavailable.append('vídeos: no se grabó pestaña o se denegó el consentimiento.')
     files=[p.name for p in folder.iterdir() if p.is_file() and not p.name.startswith('.')]
     missing=[name for name in required if name not in files]
@@ -94,12 +97,85 @@ def participants(request:Request):
     guard(request);items=[]
     if ROOT.exists():
         for p in ROOT.iterdir():
-            if p.is_dir() and not p.is_symlink() and PID.fullmatch(p.name):items.append({'pid':p.name})
+            if not p.is_dir() or p.is_symlink() or not PID.fullmatch(p.name):continue
+            sessions=[]
+            with LOCK:
+                for folder in [p,*sorted((p/'sesiones').glob('*'))]:
+                    if not folder.is_dir() or folder.is_symlink():continue
+                    try:
+                        s=read_session(folder);runs=s.get('usability',{}).get('runs',[])
+                        sessions.append({'session_id':s['id'],'inicio_t':s.get('inicio_t'),'logradas':len({r['task_id'] for r in runs if r.get('resultado') in ('lograda','lograda_con_ayuda')}),'tiempo_total_s':sum(r.get('tiempo_total_s',0) or 0 for r in runs),'complete':manifest(folder)['complete']})
+                    except (OSError,ValueError,KeyError,TypeError,HTTPException):continue
+            sessions.sort(key=lambda s:s.get('inicio_t') or 0)
+            items.append({'pid':p.name,'sessions':sessions,**(sessions[-1] if sessions else {'complete':False})})
     numbers=[int(p['pid'][1:]) for p in items if re.fullmatch(r'P\d+',p['pid'])]
     candidate=1
     while candidate in numbers:candidate+=1
     next_pid='P'+str(candidate).zfill(2)
     return {'next_pid':next_pid,'participants':sorted(items,key=lambda p:(not bool(re.fullmatch(r'P\d+',p['pid'])),int(p['pid'][1:]) if re.fullmatch(r'P\d+',p['pid']) else p['pid']))}
+
+def read_session(folder):
+    path=safe(folder/'sesion.json')
+    if not path.exists():path=safe(folder/'.registro.json')
+    if not path.exists():raise HTTPException(404,'Todavía no hay resultados de esta sesión.')
+    s=json.loads(path.read_text())
+    if not isinstance(s,dict) or not isinstance(s.get('usability'),dict) or not isinstance(s['usability'].get('runs',[]),list):raise HTTPException(422,'Sesión de evaluación inválida.')
+    safe(folder/'.resultados')
+    from scripts.resumen_evaluacion import corrected_runs
+    s['usability']['runs']=corrected_runs(folder,s.get('usability',{}).get('runs',[]))
+    return s
+
+@router.post('/register')
+async def register(request:Request):
+    guard(request,True)
+    try:
+        s=json.loads(await body(request,16384));pid=s['pid'];sid=s['id'];identity(pid,sid)
+        participant=s['usability']['participant']
+        if participant['pid']!=pid or not isinstance(s.get('inicio_t'),(int,float)) or not math.isfinite(s['inicio_t']):raise ValueError()
+    except (ValueError,KeyError,TypeError):raise HTTPException(422,'Registro de participante inválido.')
+    with LOCK:
+        folder=directory(pid,sid,True,True)
+        atomic(folder/'.registro.json',json.dumps({'id':sid,'pid':pid,'inicio_t':s['inicio_t'],'status':'activa','usability':{'participant':participant,'runs':[]}},ensure_ascii=False,allow_nan=False).encode())
+        return {'pid':pid,'session_id':sid,'registered':True}
+
+@router.get('/session')
+def archived_session(request:Request,pid:str,session_id:str):
+    guard(request)
+    with LOCK:
+        folder=directory(pid,session_id)
+        return {'session':read_session(folder),'archive':manifest(folder)}
+
+@router.get('/artifact')
+def artifact(request:Request,pid:str,session_id:str,filename:str):
+    guard(request)
+    if not FILES.fullmatch(filename) and not re.fullmatch(r'video_(pantalla|heatmap)\.(webm|mp4)',filename):raise HTTPException(422,'Archivo no permitido.')
+    with LOCK:
+        path=safe(directory(pid,session_id)/filename)
+        if not path.is_file():raise HTTPException(404,'Archivo no disponible.')
+        return FileResponse(path,filename=filename,content_disposition_type='attachment',headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
+
+@router.post('/result')
+async def correct_result(request:Request):
+    guard(request,True)
+    try:
+        p=json.loads(await body(request,4096));pid=p['pid'];sid=p['session_id'];run_id=p['run_id'];result=p['resultado']
+        if result not in ('lograda','no_lograda','abandonada','lograda_con_ayuda'):raise ValueError()
+    except (ValueError,KeyError,TypeError):raise HTTPException(422,'Corrección inválida.')
+    with LOCK:
+        folder=directory(pid,sid);s=read_session(folder)
+        if s.get('status')!='finalizada' or not any(r['id']==run_id for r in s['usability']['runs']):raise HTTPException(409,'No existe un intento finalizado para corregir.')
+        # Append-only corrections: original JSON/CSV/video are never overwritten.
+        revisions=safe(folder/'.resultados');revisions.mkdir(exist_ok=True)
+        atomic(revisions/(str(time.time_ns())+'-'+uuid.uuid4().hex+'.json'),json.dumps({'run_id':run_id,'resultado':result,'origen':'correccion_moderador'}).encode())
+        return {'session':read_session(folder),'archive':manifest(folder)}
+
+@router.post('/summary')
+def summary(request:Request):
+    guard(request,True)
+    from scripts.resumen_evaluacion import summarize
+    with LOCK:
+        ROOT.mkdir(parents=True,exist_ok=True);summarize(ROOT)
+        return FileResponse(safe(ROOT/'resumen_por_tarea.csv'),filename='resumen_por_tarea.csv',media_type='text/csv',headers={'Cache-Control':'no-store'})
 
 @router.get('/status')
 def status(request:Request,pid:str,session_id:str):

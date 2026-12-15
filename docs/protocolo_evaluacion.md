@@ -1,5 +1,92 @@
 # Protocolo de usabilidad de IAjedrez — N participantes
 
+## Flujo actual: panel único y acciones automáticas
+
+1. Iniciar el servidor desde la raíz:
+
+   ```bash
+   IAJEDREZ_EVALUATION=1 venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port 8765
+   ```
+
+2. Abrir `http://127.0.0.1:8765/?game=entrevista&evaluation=1&protocol=1`.
+   La única entrada del menú es **Evaluación**. Sus pestañas son Participantes,
+   Sesión y Resultados; Avanzado permanece cerrado por defecto. KLM, Fitts,
+   depuración y el protocolo observado anterior siguen disponibles allí.
+3. Pulsar **Nuevo participante**, indicar edad y Elo si se conocen y comenzar.
+   El PID libre se propone desde el servidor sin límite de cantidad. Se reserva
+   inmediatamente en disco, aunque todavía no haya terminado tareas: en la lista
+   aparecerá como incompleto. No introducir nombres reales.
+4. Aceptar o rechazar por separado los consentimientos existentes. Si se acepta
+   cámara, calibrar y validar; si se acepta vídeo, compartir esta pestaña. No se
+   reutiliza la calibración de la persona anterior. Una calidad baja no garantiza
+   precisión por casilla. Sin consentimiento/datos no se inventan mapas ni vídeos.
+5. En Sesión leer el enunciado y pulsar **Iniciar tarea N** (`Ctrl+Alt+S`). El
+   panel muestra únicamente tareas, enunciado, reloj y controles de iniciar/abandonar.
+   No abrir Avanzado durante la medición. Se puede cerrar el panel y usar atajos.
+
+| Tarea | Condición de fin en el flujo automático |
+|---|---|
+| T1 | Bando elegido y primer ?? propio abierto. |
+| T2 | El moderador pulsa **Terminar tarea 2** (`Ctrl+Alt+E`) tras escuchar la respuesta verbal. |
+| T3 | Consulta sobre el error y respuesta visible con el mismo ID de solicitud. |
+| T4 | «Ver la alternativa» / «Comparar con el motor», consulta y respuesta visible; o variante alternativa abierta. |
+| T5 | Otro error pendiente queda abierto (no basta pulsar el chip). |
+
+**Lograda = completó la acción en la interfaz. No acredita comprensión.** La
+comprensión debe estudiarse por separado; no presentar estos ✓ como aciertos
+conceptuales. Los enunciados completos siguen en las configuraciones de las tareas.
+
+- Si se bloquea: **Abandonar tarea** (`Ctrl+Alt+A`). No hay tiempo límite por
+  defecto; se puede fijar uno en Avanzado antes de empezar (segundos de tiempo
+  activo, sin pausas). La recalibración pausa automáticamente el cronómetro.
+- Tras T5 el guardado se ejecuta solo. Para detener la sesión completa antes,
+  usar **Avanzado → Abandonar sesión**: las tareas no realizadas se marcan abandonadas.
+- Esperar **Guardado ✓**. Si aparece error, pulsar **Reintentar**, sin recargar:
+  se conserva el material local para completar la subida. La limpieza automática
+  de vídeo e instantáneas ocurre únicamente tras respaldo completo verificado.
+- Volver a Participantes → Nuevo participante, **sin recargar**. Se reinician
+  conversación, revisados, bando, selección, reloj y capturas con un UUID distinto.
+  El listado persistente se consulta en el servidor, no en localStorage.
+- Pulsar un PID para consultar Resultados: tiempos y ✓/✗, visor/PNG de cada mapa
+  y evolución temporal. Pulsar ✓/✗ corrige el resultado; se conserva una revisión
+  adicional en `.resultados/`, sin modificar JSON/CSV originales. El resumen aplica
+  esas correcciones; los PNG/informe históricos conservan la etiqueta original.
+- **Generar vídeo con mapa de calor** recupera el original del servidor, no de
+  IndexedDB. Se genera después de las tareas, bajo demanda y con pestaña visible.
+  No es necesario codificarlo para guardar la sesión original. Si faltan datos
+  utilizables se informa la limitación en lugar de fabricar calor.
+- **Exportar resumen (CSV)** genera `resumen_por_tarea.csv` con todos los participantes.
+  El script al final de este documento conserva filtros y estadísticas ampliadas.
+
+### Privacidad del panel y almacenamiento
+
+`data-evaluation-ui` excluye los controles de mirada, mapas e instantáneas. Esa
+marca por sí sola no basta para ocultar una captura de pestaña: en el flujo nuevo,
+el vídeo original se codifica desde un Canvas que sustituye el rectángulo de esos
+controles por fondo neutro, antes de MediaRecorder. No se graban sus enunciados,
+cronómetro ni tabla. No se reconstruye contenido tapado por el panel. Cerrar el
+panel mientras el participante actúa evita tapar parte de la interfaz.
+
+Los archivos siguen en `data/evaluaciones/<pid>/`; sesiones repetidas en
+`<pid>/sesiones/<session_id>/`. Se añade un registro de reserva `.registro.json`.
+Nada se borra del servidor automáticamente. Tras respaldo completo se liberan
+solo las instantáneas y fragmentos de la sesión actual del navegador; el historial
+de las otras personas no se toca. La limpieza manual de un participante entero
+sigue en Avanzado y requiere confirmación.
+
+El modo automático se prueba con `venv/bin/python tests/ui_evaluation_hub.py`:
+tres personas sin recargar, contexto nuevo sin almacenamiento local, correcciones,
+gráficos, resumen, generación de calor desde servidor y enmascarado del vídeo.
+Los permisos reales, la barra de captura y la precisión de webcam requieren piloto
+manual. Los datos del servidor permanecen sin anonimizar ni cifrar: proteger el
+equipo y acordar conservación/eliminación con cada persona.
+
+## Referencia avanzada: protocolo observado anterior
+
+Lo que sigue describe el flujo **manual/observado**, conservado en Avanzado. Sus
+atajos de calificación y guardado no son necesarios en el flujo automático. Para
+abrir directamente su formulario se puede usar `protocol=manual` en lugar de `protocol=1`.
+
 ## Preparación
 
 1. Instalar dependencias con `venv/bin/python -m pip install -r requirements-dev.txt`.
@@ -12,8 +99,8 @@
    IAJEDREZ_EVALUATION=1 venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port 8765
    ```
 
-3. Abrir siempre el mismo `game` para el estudio. Ejemplo:
-   `http://127.0.0.1:8765/?game=entrevista&evaluation=1&protocol=1&eyetrack=1&record=1`.
+3. Abrir siempre el mismo `game` para el estudio. Ejemplo del flujo manual:
+   `http://127.0.0.1:8765/?game=entrevista&evaluation=1&protocol=manual&eyetrack=1&record=1`.
    No activar Fitts/KLM salvo que se estudien por separado: el protocolo tiene su
    propio cronómetro. Sin cámara/vídeo, omitir `eyetrack=1&record=1`.
 4. Registrar PID, edad, Elo aproximado (vacío si no sabe), experiencia breve y bando.

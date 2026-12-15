@@ -193,6 +193,8 @@ def run():
         # Open the real results UI; actions within it must not affect samples.
         page.locator('[popovertarget="toolbar-menu"]').click()
         page.locator("#evaluation-open").click()
+        page.locator('#hub-advanced > summary').click()
+        page.locator('#evaluation-legacy-open').click()
         expect(page.locator("#evaluation-panel")).to_be_visible()
         count = page.evaluate("IHCEvaluation.session.fitts.length")
         for tab in range(6):

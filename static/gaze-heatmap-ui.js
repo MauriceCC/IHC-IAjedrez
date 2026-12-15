@@ -18,11 +18,11 @@
   }
    const global=mode==='global',density=C.density(global?C.screenPoints(analysis.points,session.gaze_views?.views):analysis.points,global?C.screenSize:canvas.width,global?C.screenSize:canvas.height,{cell:global?8:4}),max=global?C.globalScaleMs:density.max_ms,small=document.createElement('canvas');small.width=density.width;small.height=density.height;
   const context=small.getContext('2d'),image=context.createImageData(small.width,small.height);
-   for(let i=0;i<density.data.length;i++){const ratio=max?density.data[i]/max:0;if(ratio<.005)continue;const rgb=C.color(ratio);for(let j=0;j<3;j++)image.data[i*4+j]=rgb[j];image.data[i*4+3]=Math.round(235*Math.min(1,1.6*Math.sqrt(ratio)));}
+   for(let i=0;i<density.data.length;i++){if(global){image.data.set(C.globalHeatPixel(density.data[i]),i*4);continue;}const ratio=max?density.data[i]/max:0;if(ratio<.005)continue;const rgb=C.color(ratio);for(let j=0;j<3;j++)image.data[i*4+j]=rgb[j];image.data[i*4+3]=Math.round(235*Math.min(1,1.6*Math.sqrt(ratio)));}
    context.putImageData(image,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(small,0,0,canvas.width,canvas.height);return max;
  }
  function open(initial){
-  if(root.IHCEvaluation?.session.status==='activa')throw Error('Finaliza la evaluación actual antes de visualizar mapas de calor.');
+  if(root.IHCEvaluation?.session.status==='activa'&&(!initial.server_archive||root.IHCEvaluation.session.usability))throw Error('Finaliza la evaluación actual antes de visualizar mapas de calor.');
   active?.close();
   const previousFilter=document.documentElement.style.filter;document.documentElement.style.filter='';
   let sessions=[];try{sessions=root.EvaluationStore.loadAll().sessions.filter(s=>s.status==='finalizada');}catch{}
@@ -69,7 +69,7 @@
    html=nextHTML;
    if(!html){stage.hidden=true;$('gh-warning').textContent=warnings.concat('No se encontró la instantánea local de esta vista. El CSV sigue disponible.').join(' ');return;}
    stage.hidden=false;iframe.onload=()=>{if(current===revision)scene.hidden=false;};iframe.srcdoc=documentHTML(session,view,html);Object.assign(iframe.style,{width:view.viewport.width+'px',height:view.viewport.height+'px'});max=paint(canvas,session,view,mode,analysis);scanCanvas.width=canvas.width;scanCanvas.height=canvas.height;root.GazeScanpath.draw(scanCanvas.getContext('2d'),selectedFixations);fit();opacity();
-    $('gh-legend').textContent=`Azul → rojo: 0 → ${(max/1000).toFixed(2)} s ${mode==='global'?'de densidad; escala fija, rojo saturado desde 5 s. Posiciones relativas entre módulos y tamaños de viewport, no piezas ni textos.':mode==='regions'?'por región. Las regiones pueden sumar vistas distintas; no se mezclan posiciones.':'de densidad temporal máxima (kernel 40 px). Escala relativa a este filtro.'}`;
+    $('gh-legend').textContent=`Azul → rojo: 0 → ${(max/1000).toFixed(2)} s ${mode==='global'?'de densidad; escala logarítmica fija (miradas breves visibles), rojo saturado desde 5 s. Posiciones relativas entre módulos y tamaños de viewport, no piezas ni textos.':mode==='regions'?'por región. Las regiones pueden sumar vistas distintas; no se mezclan posiciones.':'de densidad temporal máxima (kernel 40 px). Escala relativa a este filtro.'}`;
     $('gh-png').textContent=mode==='global'?'Descargar PNG: acumulado global':'Descargar PNG: interfaz + mapa';
     $('gh-warning').textContent=(mode==='global'?'Acumula toda la sesión sin separar módulos, vistas ni scroll. Fondo neutro: no atribuir este mapa a un tablero o texto concreto. ':'')+(warnings.join(' ')||'Solo coordenadas válidas de mirada; calibración, validación, paneles del evaluador y transiciones excluidos.');$('gh-png').disabled=false;
   }
@@ -93,7 +93,7 @@
     const output=document.createElement('canvas'),ctx=output.getContext('2d');ctx.font='13px system-ui';
      const lines=[...wrap(ctx,`Mirada · ${exp.session.pid} · ${exp.session.id} · ${exp.mode==='global'?'GLOBAL: pantalla relativa entre módulos, no piezas/textos':exp.view.id} · tarea: ${exp.task}`,w-24),...wrap(ctx,`Calibración: ${errorText(exp.analysis.calibration_error_px)} · ${exp.analysis.valid_samples} muestras · atención: ${(exp.analysis.attention_ms/1000).toFixed(2)} s${exp.analysis.low_quality?' · CALIDAD INSUFICIENTE':''}`,w-24)];
     if(exp.scanVisible)lines.push(...wrap(ctx,'Recorrido numerado: fijaciones ESTIMADAS · orden global · tamaño por duración · dispersión ≤100 px / mínimo 150 ms',w-24));
-     const legend=wrap(ctx,`0 → ${(exp.max/1000).toFixed(2)} s · ${exp.mode==='global'?'global acumulado; escala fija, rojo saturado desde 5 s':exp.mode==='regions'?'general por regiones':'densidad temporal, vista registrada'} · opacidad ${Math.round(exp.opacity*100)}%${exp.visible?'':' · CALOR OCULTO'}`,w-24),footer=Math.max(100,18*(lines.length+legend.length)+44);
+     const legend=wrap(ctx,`0 → ${(exp.max/1000).toFixed(2)} s · ${exp.mode==='global'?'global continuo; escala logarítmica fija, rojo saturado desde 5 s':exp.mode==='regions'?'general por regiones':'densidad temporal, vista registrada'} · opacidad ${Math.round(exp.opacity*100)}%${exp.visible?'':' · CALOR OCULTO'}`,w-24),footer=Math.max(100,18*(lines.length+legend.length)+44);
     output.width=w;output.height=h+footer;ctx.fillStyle='#fff';ctx.fillRect(0,0,w,output.height);ctx.drawImage(image,0,0);
     if(exp.visible){ctx.globalAlpha=exp.opacity;ctx.drawImage(layer,0,0);ctx.globalAlpha=1;}
     if(exp.scanVisible)ctx.drawImage(scanLayer,0,0);

@@ -95,24 +95,51 @@ La descripción suministrada de los artículos orienta la interacción; no equiv
 
 ## Estudio local de mirada (opcional)
 
-### Protocolo de usabilidad: N participantes, cinco tareas
+### Evaluación simplificada: N participantes, cinco tareas
 
-Cronómetro independiente de KLM, resultados observados, ayudas, eventos semánticos,
-latencias, mapas por tarea, gráficos temporales e informe por sesión. El número de
-participantes no está limitado: propone P01, P02… P100 y permite PID manual
-(`^[A-Za-z0-9_-]{1,16}$`). Repetir un PID exige confirmación y crea otra sesión,
-sin sobrescribir la anterior. Sin `evaluation=1` no se carga este protocolo.
+Una sola entrada **Menú → Evaluación**, con tres pestañas: **Participantes**,
+**Sesión** y **Resultados**. El cronómetro es independiente de KLM. Las herramientas
+anteriores (Fitts, KLM, depuración, protocolo observado, exportaciones, guardado y
+limpieza manual) se conservan en **Avanzado**, cerrado por defecto. Sin
+`evaluation=1` no se carga este panel ni se modifica la interfaz normal.
 
 ```bash
 IAJEDREZ_EVALUATION=1 venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port 8765
 ```
 
 Abre `http://127.0.0.1:8765/?game=entrevista&evaluation=1&protocol=1&eyetrack=1&record=1`.
-Registra el participante, acepta por separado los consentimientos, calibra y comparte
-**esta pestaña**. `Ctrl+Alt+S` inicia la tarea; `Ctrl+Alt+L/H/N/A` la termina y
-califica. `Ctrl+Alt+F` finaliza y `Ctrl+Alt+G` guarda, incluyendo vídeo con calor
-cuando hay grabación y mirada sincronizada utilizable. La codificación se realiza
-después de las tareas; mantén la pestaña visible hasta terminar.
+En Participantes pulsa **Nuevo participante**: se asigna P01, P02… P100… y solo
+se piden edad y Elo aproximado opcionales. Acepta por separado los consentimientos,
+calibra y comparte **esta pestaña** (también puedes rechazar cámara o grabación).
+No hace falta recargar para la siguiente persona: conversación, revisados, bando,
+selección, reloj y capturas se reinician en una sesión nueva sin tocar las anteriores.
+La lista y los resultados se leen del servidor y sobreviven al cierre del navegador.
+
+En Sesión, **Iniciar tarea N** / `Ctrl+Alt+S` inicia el cronómetro después de leer
+el enunciado. T1 termina al elegir bando y abrir el primer ?? propio; T3 al enviar
+la consulta del error y mostrar su respuesta; T4 con consulta de alternativa o
+comparación y respuesta visible, o variante alternativa abierta; T5 al abrir otro
+error pendiente. **T2 es manual**: pulsa **Terminar tarea 2** / `Ctrl+Alt+E` tras la
+respuesta verbal. **Abandonar tarea** / `Ctrl+Alt+A` permite detener un bloqueo.
+Sin límite de tiempo por defecto (configurable en Avanzado); recalibrar pausa el reloj.
+
+**«Lograda» significa que completó la acción en la interfaz, no que comprendió la
+explicación.** El resultado ✓/✗ se puede corregir en Resultados. Las correcciones
+son registros adicionales auditables: no sobrescriben los originales y el listado,
+la consulta de resultados y el resumen aplican el resultado corregido.
+
+Después de T5, o de **Avanzado → Abandonar sesión**, se guardan automáticamente
+JSON, CSV, los diez PNG, informe y vídeo original disponible. Espera **Guardado ✓**
+antes de iniciar otra persona. Si falla, pulsa **Reintentar**; no se elimina el
+material pesado hasta que el servidor confirme el respaldo completo. Entonces se
+liberan automáticamente los fragmentos y las instantáneas de esa sesión en el
+navegador y se conserva un registro ligero. No se borra nada del servidor.
+
+En Resultados puedes abrir/exportar los PNG de calor y evolución por tarea y
+**Generar vídeo con mapa de calor** desde el original almacenado en el servidor,
+incluso tras limpiar IndexedDB o abrir otro navegador. No se codifica calor durante
+las tareas ni se obliga a generarlo para confirmar el respaldo original. El mapa
+global continuo y las descargas del servidor también están en Avanzado.
 
 Guion, criterios, todos los atajos y cierre: [protocolo del moderador](docs/protocolo_evaluacion.md).
 
@@ -120,9 +147,15 @@ El servidor solo acepta guardado opt-in desde loopback y el mismo origen. Guarda
 en `data/evaluaciones/<pid>/`; repeticiones en `<pid>/sesiones/<session_id>/`.
 JSON, cuatro CSV, diez PNG e `informe.html` se acompañan de los vídeos disponibles.
 El manifiesto distingue archivos faltantes y vídeos no disponibles; no fabrica
-mirada ni vídeos si falta consentimiento o datos. Tras confirmación del servidor,
-el menú permite limpiar los datos locales de ese participante, con confirmación,
-sin borrar otros participantes ni los archivos del servidor.
+mirada ni vídeos si falta consentimiento o datos. Las repeticiones de PID crean
+otro `session_id`; nunca sobrescriben una sesión previa. El registro manual con
+PID personalizado (`^[A-Za-z0-9_-]{1,16}$`) sigue disponible en Avanzado.
+
+Los controles del panel se excluyen de métricas y mapas (`data-evaluation-ui`).
+En las nuevas sesiones automáticas, además, su rectángulo visible se sustituye
+por fondo neutro **antes de codificar el vídeo**: no se graban enunciados ni reloj.
+El contenido de la interfaz tapado por el panel no se reconstruye. Puedes cerrar
+el panel y usar atajos para no tapar la interfaz.
 
 ```bash
 venv/bin/python scripts/resumen_evaluacion.py
@@ -132,7 +165,9 @@ venv/bin/python scripts/resumen_evaluacion.py --excluir P03 P07 --solo-calibraci
 venv/bin/python tests/run_evaluation_regressions.py
 ```
 
-Los tres resúmenes CSV admiten N participantes y sesiones repetidas. Los intervalos
+**Exportar resumen (CSV)** en Participantes genera el mismo `resumen_por_tarea.csv`
+con todos los participantes del servidor (incluyendo las correcciones). Los tres
+resúmenes del script admiten N participantes y sesiones repetidas. Los intervalos
 bootstrap remuestrean medias por participante, no intentos correlacionados; con
 menos de cinco participantes se marcan como poco fiables. Los atípicos se marcan,
 no se eliminan. La mirada con calibración baja/desconocida no entra al agregado AOI.

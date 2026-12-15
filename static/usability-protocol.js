@@ -7,5 +7,8 @@
   {id:'tarea4',nombre:'Comparar con la jugada alternativa',enunciado:'Mira la jugada alternativa y explícame qué logra que tu jugada no lograba.',hitos:['chip','variante','explica_diferencia'],senales_automaticas:['ver_alternativa','comparar_motor','variante_abierta'],criterio_exito:'Abre la alternativa y explica la diferencia; confirmación del moderador.'},
   {id:'tarea5',nombre:'Pasar al siguiente error',enunciado:'Pasa al siguiente error de la partida.',hitos:['siguiente_error'],senales_automaticas:['siguiente_error','jugada_consultada','jugada_navegada'],criterio_exito:'Abre el siguiente error pendiente del bando evaluado.'}
  ];
- root.UsabilityProtocol={version:1,tasks};if(typeof module!=='undefined')module.exports=root.UsabilityProtocol;
+ const criteria=[['bando','primer_error'],['terminada_moderador'],['consulta','respuesta'],['alternativa'],['siguiente_error']],descriptions=['Bando elegido y primer ?? propio abierto.','El moderador pulsa Terminar después de la respuesta verbal.','Consulta del error enviada y respuesta visible correlacionada.','Consulta de alternativa/comparación con respuesta visible, o variante alternativa abierta.','Otro error pendiente abierto.'];
+ // "Lograda" in automatic mode means an INTERFACE ACTION, not comprehension.
+ const automaticTasks=tasks.map((t,i)=>({...t,hitos:criteria[i],criterio_exito:descriptions[i]+' No acredita comprensión de la explicación.'}));
+ root.UsabilityProtocol={version:1,tasks,automaticTasks};if(typeof module!=='undefined')module.exports=root.UsabilityProtocol;
 })(typeof window!=='undefined'?window:globalThis);

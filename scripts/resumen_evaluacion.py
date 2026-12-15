@@ -30,6 +30,15 @@ def calibration(s):
 def read_csv(path):
     with path.open(encoding='utf-8-sig',newline='') as f:return list(csv.DictReader(f))
 
+def corrected_runs(folder,rows):
+    """Apply append-only moderator corrections without changing raw artifacts."""
+    corrections={}
+    if (folder/'.resultados').is_symlink():return rows
+    for p in sorted((folder/'.resultados').glob('*.json')):
+        if p.is_symlink():continue
+        value=json.loads(p.read_text());corrections[value['run_id']]=value
+    return [{**row,**({'resultado':corrections[row.get('id',row.get('run_id'))]['resultado'],'resultado_origen':'correccion_moderador'} if row.get('id',row.get('run_id')) in corrections else {})} for row in rows]
+
 def write_csv(path,rows,columns):
     def safe(value):
         if isinstance(value,str) and value.lstrip().startswith(('=','+','-','@')):return "'"+value
@@ -61,7 +70,7 @@ def summarize(root,exclude=(),only_ok=False,task=None):
                 if s.get('status')!='finalizada':raise ValueError('sesión no finalizada')
                 ok,error,quality=calibration(s)
                 if only_ok and not ok:omitted.append((str(folder),'calibración baja/desconocida (--solo-calibracion-ok)'));continue
-                runs=read_csv(folder/'tareas.csv');valid_runs=set()
+                runs=corrected_runs(folder,read_csv(folder/'tareas.csv'));valid_runs=set()
                 for r in runs:
                     tid=r.get('task_id');number=str(task) if task else None
                     if number and tid!='tarea'+number:continue

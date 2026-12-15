@@ -163,9 +163,15 @@ originales ni convierte pérdidas, transiciones o calibraciones en atención.
 Las pausas no añaden tiempo ni borran lo anterior. Al retroceder en el vídeo se
 recalcula únicamente el prefijo hasta ese instante, sin mostrar mirada futura.
 
-El global utiliza una escala fija de densidad temporal de 0–5 s (rojo saturado
-desde 5 s), en lugar de renormalizar la intensidad al máximo de cada fotograma:
-así no atenúa los focos antiguos al aparecer otros más intensos. Mantiene el
+El global utiliza una escala **logarítmica fija** de densidad temporal de 0–5 s
+(rojo saturado desde 5 s), en lugar de renormalizar al máximo de cada fotograma.
+Realza la visibilidad de miradas breves: antes dejaban solo una sombra azul casi
+transparente aunque sus datos seguían acumulados. La opacidad crece de forma
+monótona con la densidad, sin desvanecimiento por tiempo ni por cambio de módulo.
+La misma transferencia visual se usa en reproducción, vídeo con calor y PNG global;
+no cambia las muestras, los CSV ni los tiempos. Al retroceder se quita únicamente
+la atención que todavía no ocurrió; los huecos no se rellenan ni se unen con trazos
+artificiales. Los modos dinámico y por vista continúan separados. Mantiene el
 kernel espacial sobre el plano relativo, por lo que no es una medición exacta de
 tiempo de fijación ni una escala de precisión ocular.
 
