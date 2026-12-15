@@ -20,13 +20,12 @@
    if(!semantic.has(e.event))return;
    if(!['respuesta_recibida','respuesta_visible'].includes(e.event))active.first_action_t??=e.t;
    if(e.event==='consulta_enviada'){active.consultas_enviadas++;active.esperas.push({id_solicitud:e.id_solicitud,start_t:e.t,end_t:null});}
-   if(data.automatic&&active.task_id==='tarea1'){
-    if(['jugada_navegada','jugada_consultada'].includes(e.event))active.opened_error_ply=e.ply;
-    if(e.event==='bando_elegido'){active.respuestas_esperadas=context();active.hitos_alcanzados=active.hitos_alcanzados.filter(h=>!['bando','primer_error'].includes(h.id));if(active.opened_error_ply===active.respuestas_esperadas.primer_error_ply)hit('primer_error',e.t);}
-   }
+   // Choosing a colour is optional, not a T1 milestone or completion signal.
+   // If the participant changes it anyway, subsequent openings use that side.
+   if(data.automatic&&active.task_id==='tarea1'&&e.event==='bando_elegido')active.respuestas_esperadas=context();
    const expected=active.respuestas_esperadas,target=expected.error_ply;let matched=false;
    const mark=name=>{hit(name,e.t);matched=true;};
-   if(active.task_id==='tarea1'){if(e.event==='bando_elegido'&&e.color===expected.bando)mark('bando');if(['jugada_navegada','jugada_consultada'].includes(e.event)&&e.ply===expected.primer_error_ply)mark('primer_error');}
+   if(active.task_id==='tarea1'&&['jugada_navegada','jugada_consultada'].includes(e.event)&&Number.isInteger(expected.primer_error_ply)&&e.ply===expected.primer_error_ply)mark('primer_error');
    if(active.task_id==='tarea3'&&e.ply===target){if(e.event==='consulta_enviada')mark('consulta');if(e.event==='respuesta_visible'&&(!data.automatic||waiting))mark('respuesta');}
    if(active.task_id==='tarea4'){if(['ver_alternativa','comparar_motor'].includes(e.event)&&e.ply===target)mark('chip');if(e.event==='variante_abierta'&&e.ply===target&&e.es_alternativa)mark('variante');}
    if(active.task_id==='tarea5'&&['jugada_consultada','jugada_navegada'].includes(e.event)&&e.ply!==null&&e.ply===expected.siguiente_error_ply)mark('siguiente_error');
@@ -36,7 +35,7 @@
     // chip/counter calls showErrorInConcatenar -> jump and renders the error.
     // The earlier siguiente_error click alone is deliberately insufficient.
     if(active.task_id==='tarea5'&&['jugada_consultada','jugada_navegada'].includes(e.event)&&expected.pending_error_plies?.includes(e.ply))mark('siguiente_error');
-    const has=id=>active.hitos_alcanzados.some(h=>h.id===id),done=active.task_id==='tarea1'?has('bando')&&has('primer_error'):active.task_id==='tarea3'?has('consulta')&&has('respuesta'):active.task_id==='tarea4'?has('variante')||has('chip')&&has('respuesta'):active.task_id==='tarea5'?has('siguiente_error'):false;
+    const has=id=>active.hitos_alcanzados.some(h=>h.id===id),done=active.task_id==='tarea1'?has('primer_error'):active.task_id==='tarea3'?has('consulta')&&has('respuesta'):active.task_id==='tarea4'?has('variante')||has('chip')&&has('respuesta'):active.task_id==='tarea5'?has('siguiente_error'):false;
     // Automatic success means INTERFACE ACTION completed, never comprehension.
     if(done){if(active.task_id==='tarea4')mark('alternativa');const completed=stop(e.t);completed.resultado_origen='automatico_accion_interfaz';result('lograda');queueMicrotask(()=>onComplete(completed));return;}
    }

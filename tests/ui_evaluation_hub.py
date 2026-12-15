@@ -17,10 +17,16 @@ from ui_session_replay import MOCK
 
 def run():
     with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp,patch.dict(os.environ,{'IAJEDREZ_EVALUATION':'1'}),patch.object(evaluation_storage,'ROOT',Path(tmp)/'evaluaciones'),TestClient(app,base_url='http://localhost:8765',client=('127.0.0.1',1234)) as client,sync_playwright() as p:
-        browser=p.chromium.launch(executable_path=shutil.which('google-chrome'));context=browser.new_context(viewport={'width':1440,'height':1000},accept_downloads=True);page=context.new_page();errors=[];control={'fail_save':False}
+        browser=p.chromium.launch(executable_path=shutil.which('google-chrome'));context=browser.new_context(viewport={'width':1440,'height':1000},accept_downloads=True);page=context.new_page();errors=[];control={'fail_save':False};video_requests=[]
         def route(route):
             req=route.request;url=urlsplit(req.url)
             if url.hostname!='localhost':route.abort();return
+            if url.path=='/api/eval/artifact' and 'video_pantalla' in url.query:
+                video_requests.append(req.resource_type)
+                # Regression: direct media works, but full-file JS fetch fails.
+                # Loading/re-encoding an archived video must use native media
+                # requests, including Range, without a fetch -> Blob detour.
+                if req.resource_type in ('fetch','xhr'):route.abort('failed');return
             if url.path=='/api/eval/save' and control['fail_save'] and json.loads(req.post_data)['filename']=='tareas.csv':
                 control['fail_save']=False;route.fulfill(status=503,json={'detail':'Fallo de guardado de prueba'});return
             headers={k:v for k,v in req.headers.items() if k in ('content-type','x-iajedrez-evaluation','origin','range')}
@@ -53,8 +59,10 @@ def run():
                 assert not page.evaluate('(()=>{const r=document.querySelector("#evaluation-hub").getBoundingClientRect();return IHCEvaluation.gazeContext.context({x:r.left+20,y:r.top+20},IHCEvaluation.now()).context_valid})()')
             else:page.locator('#recording-no').click()
             page.locator('#hub-start').click()
-            page.locator('.player-context summary').click();page.locator('[data-player=w]').click();page.locator('#tree [data-error-ply="31"]').click()
+            expect(page.locator('#hub-instruction')).to_have_text('Abre el primer error grave de la partida.')
+            page.locator('#tree [data-error-ply="31"]').click()
             page.wait_for_function('IHCEvaluation.session.usability.runs[0]?.resultado==="lograda"')
+            assert page.evaluate('!userConfirmed && !IHCEvaluation.session.events.some(e=>e.event==="bando_elegido")')
             page.locator('#hub-start').click();expect(page.locator('#hub-start')).to_have_text('Terminar tarea 2');page.wait_for_timeout(150);page.locator('#hub-start').click()
             page.locator('#hub-start').click();page.locator('#question').fill('¿Por qué 16. e4 fue un error grave?');page.locator('#question').press('Enter')
             page.wait_for_function('IHCEvaluation.session.usability.runs[2]?.resultado==="lograda"')
@@ -78,6 +86,9 @@ def run():
         # New context has NO localStorage/IndexedDB from the study. Server is truth.
         context.close();context=browser.new_context(viewport={'width':1440,'height':1000},accept_downloads=True);page=context.new_page();prepare(page)
         expect(page.locator('[data-participant]')).to_have_count(3)
+        page.locator('[data-participant=P02]').click()
+        expect(page.locator('#hub-video-layers')).to_be_disabled()
+        page.locator('[data-hub-tab=participants]').click()
         page.locator('[data-participant=P01]').click();expect(page.locator('[data-correct]')).to_have_count(5)
         page.locator('[data-correct]').nth(2).click();expect(page.locator('[data-correct]').nth(2)).to_have_text('✗')
         page.locator('[data-hub-tab=participants]').click();page.locator('[data-participant=P01]').click();expect(page.locator('[data-correct]').nth(2)).to_have_text('✗')
@@ -86,6 +97,7 @@ def run():
         # Generate heat from SERVER video after all local fragments were removed.
         page.locator('#hub-heat-video').click();expect(page.locator('#hub-status')).to_have_text('Vídeo guardado ✓',timeout=30000)
         assert (Path(tmp)/'evaluaciones/P01/video_heatmap.webm').stat().st_size>1000
+        assert 'media' in video_requests and not any(t in ('fetch','xhr') for t in video_requests),video_requests
         assert page.evaluate('GazeViews.keys()')==[]
         page.locator('#hub-advanced > summary').click();page.locator('#hub-global').click()
         expect(page.locator('#gh-mode')).to_have_value('global')

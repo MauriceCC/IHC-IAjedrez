@@ -26,7 +26,7 @@
 
 | Tarea | Condición de fin en el flujo automático |
 |---|---|
-| T1 | Bando elegido y primer ?? propio abierto. |
+| T1 | Primer ?? del bando evaluado abierto, sin necesidad de elegir color. |
 | T2 | El moderador pulsa **Terminar tarea 2** (`Ctrl+Alt+E`) tras escuchar la respuesta verbal. |
 | T3 | Consulta sobre el error y respuesta visible con el mismo ID de solicitud. |
 | T4 | «Ver la alternativa» / «Comparar con el motor», consulta y respuesta visible; o variante alternativa abierta. |
@@ -142,7 +142,7 @@ seleccionada la siguiente tarea. La explicación verbal forma parte de la tarea.
 
 | Tarea | Enunciado literal | Criterio observado |
 |---|---|---|
-| 1. Resumen | «Indica con qué color jugaste y abre el primer error grave de la partida.» | Elige su bando y abre el primer `??` de ese bando, no uno del rival. |
+| 1. Resumen | «Abre el primer error grave de la partida.» | Abre el primer `??` del bando evaluado. No tiene que elegir color. |
 | 2. Tablero | «Mirando el tablero, dime qué jugada hiciste y cuál era la alternativa.» | Identifica correctamente la jugada real y la alternativa del error abierto. Confirmación verbal del moderador. |
 | 3. Por qué | «Pregunta a la IA por qué esa jugada fue un error y explícame con tus palabras qué pasó.» | Envía consulta sobre el error, ve la respuesta y explica correctamente la consecuencia. No basta leerla. |
 | 4. Comparar | «Mira la jugada alternativa y explícame qué logra que tu jugada no lograba.» | Abre la variante alternativa y explica la diferencia. «Ver la alternativa» y «Comparar con el motor» envían consultas: después debe abrir la línea. |

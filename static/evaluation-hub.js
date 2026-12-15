@@ -29,6 +29,7 @@
    if(!viewed){content.innerHTML='<p>Selecciona un participante guardado.</p>';return;}
    const s=viewed.session,runs=s.usability?.runs||[];
    content.innerHTML=`<h3>${esc(s.pid)}</h3><table><thead><tr><th>Tarea</th><th>Tiempo</th><th>Logró</th><th>Ver / PNG</th></tr></thead><tbody>${P.tasks.map(t=>{const r=runs.findLast(r=>r.task_id===t.id);return `<tr><td>${t.id.slice(-1)}</td><td>${fmt(r?.tiempo_total_s)}</td><td><button data-correct="${esc(r?.id||'')}" ${r&&s.status==='finalizada'?'':'disabled'} title="Corregir resultado de la acción">${ok(r)?'✓':'✗'}</button></td><td><button data-artifact="heatmap_${t.id}.png">Mapa de calor</button><button data-artifact="evolucion_${t.id}.png">Evolución temporal</button></td></tr>`;}).join('')}</tbody></table><p>✓ = completó la acción en la interfaz, no necesariamente la comprendió.</p><button id="hub-video-original" ${viewed.archive.files.some(f=>/^video_pantalla\./.test(f))?'':'disabled'}>Ver vídeo original</button><button id="hub-heat-video" ${!s.recording?.chunk_count||busy?'disabled':''}>${viewed.archive.files.some(f=>/^video_heatmap\./.test(f))?'Ver vídeo con mapa de calor':'Generar vídeo con mapa de calor'}</button><div id="hub-artifact"></div>`;
+   content.querySelector('#hub-video-original').insertAdjacentHTML('afterend',`<button id="hub-video-layers" ${busy||!viewed.archive.files.some(f=>/^video_pantalla\./.test(f))?'disabled':''} title="Reproducir con punto de mirada, recorrido numerado o calor; exportar es opcional">Ver vídeo con capas</button>`);
    if(!viewed.archive.complete)content.insertAdjacentHTML('beforeend','<p>Incompleto: '+esc(viewed.archive.missing.join(', '))+'</p>');
   }
   if(saveState.startsWith('Error:')&&retry)content.insertAdjacentHTML('beforeend','<button id="hub-retry">Reintentar</button>');
@@ -81,6 +82,13 @@
   finally{busy=false;show();}
   if(saved&&viewed?.session.id===s.id)artifact(saved);
  }
+ async function layers(){
+  // Preview the archived original plus recorded gaze, without encoding,
+  // downloading, or saving a derivative just to inspect the layers.
+  panel.close();
+  try{await root.SessionReplay.open(viewed.session,{onClose:show});}
+  catch(error){show();throw error;}
+ }
  function artifact(name){
   if(!viewed.archive.files.includes(name))throw Error('Archivo todavía no disponible en el servidor.');
   const url=A.url(viewed.session,name),box=content.querySelector('#hub-artifact');
@@ -107,6 +115,7 @@
   else if(b.dataset.artifact)artifact(b.dataset.artifact);
   else if(b.dataset.correct){const s=viewed.session,r=s.usability.runs.find(r=>r.id===b.dataset.correct);viewed=await A.api('result',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pid:s.pid,session_id:s.id,run_id:r.id,resultado:ok(r)?'no_lograda':'lograda'})});viewed.session.server_archive=true;render();}
   else if(b.id==='hub-heat-video')await video();
+  else if(b.id==='hub-video-layers')await layers();
   else if(b.id==='hub-video-original'){const name=viewed.archive.files.find(f=>/^video_pantalla\./.test(f));if(!name)throw Error('Esta sesión no tiene vídeo original.');artifact(name);}
   else if(b.id==='hub-global'){if(!viewed)throw Error('Selecciona un participante en Resultados.');panel.close();await root.GazeHeatmap.open(viewed.session);}
   else if(b.id==='hub-json'){if(!viewed)throw Error('Selecciona un participante en Resultados.');const url=A.url(viewed.session,'sesion.json'),a=document.createElement('a');a.href=url;a.download='sesion.json';a.click();}

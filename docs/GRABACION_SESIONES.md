@@ -67,6 +67,27 @@ Sin ninguno de los dos mecanismos se rechaza por no poder confirmar una pestaña
 
 ## Reproductor y exportación
 
+### Ver puntos o números sin exportar
+
+1. En **Evaluación → Participantes**, selecciona una sesión guardada.
+2. En **Resultados**, pulsa **Ver vídeo con capas**. Recupera el original y la
+   mirada del servidor; no empieza ninguna codificación, descarga ni subida.
+3. Activa **Punto de mirada** para el punto móvil, o **Recorrido numerado
+   (fijaciones estimadas)** para los números. Puedes desactivar el calor acumulado
+   global para ver únicamente los puntos/números. Pulsa **Reproducir / Pausar**;
+   también puedes desplazarte por la línea temporal.
+4. Solo si necesitas un archivo, pulsa **Vídeo con mirada** (punto y trayectoria)
+   o **Vídeo con recorrido numerado** (números). Estas exportaciones se descargan
+   al navegador; no se guardan automáticamente como derivados en el servidor.
+   **Generar vídeo con mapa de calor** de Resultados conserva su flujo independiente.
+5. Al cerrar el reproductor vuelves a Resultados del participante seleccionado.
+
+No hace falta generar un vídeo con calor para inspeccionar las capas, ni repetir
+la sesión después de limpiar los fragmentos locales: se utilizan los datos del
+servidor. Si faltan datos de mirada utilizables, sus exportaciones se deshabilitan;
+el original continúa disponible. El botón con capas se deshabilita si falta el
+vídeo original en el archivo.
+
 El vídeo original es la base; cada capa tiene su propio interruptor:
 
 * Punto ocular (predicción suavizada existente), trayectoria reciente de 1 s.
@@ -110,6 +131,17 @@ Las exportaciones con capas usan Canvas `captureStream` + MediaRecorder y se
 generan **en tiempo real**, a 1×, después de la evaluación. Se pueden cancelar.
 Mantén la pestaña visible: las políticas de ahorro del navegador pueden reducir
 fotogramas o retrasar la exportación en segundo plano. No se modifica el original.
+
+Para sesiones guardadas en el servidor, el reproductor con capas y el generador
+de calor usan directamente la misma URL de vídeo que **Ver vídeo original**,
+con solicitudes nativas de medios y soporte HTTP Range. No descargan primero
+el archivo completo mediante `fetch` para convertirlo en un Blob: esa ruta podía
+fallar con «Failed to fetch» aunque el original se reprodujera normalmente.
+Las sesiones que aún están solo en IndexedDB conservan la carga local con Blob.
+La descarga del original archivado también es nativa y no requiere copiar el
+archivo entero a memoria JavaScript. Cerrar el visor solo revoca las URL Blob
+creadas localmente, nunca la dirección del archivo del servidor.
+
 El CSV exporta toda la sesión, no solo el filtro del reproductor; las filas fuera
 de intervalos grabados tienen `media_ms` vacío, sin asignarles vídeo ficticio.
 

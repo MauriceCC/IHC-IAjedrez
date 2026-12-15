@@ -116,7 +116,7 @@ selección, reloj y capturas se reinician en una sesión nueva sin tocar las ant
 La lista y los resultados se leen del servidor y sobreviven al cierre del navegador.
 
 En Sesión, **Iniciar tarea N** / `Ctrl+Alt+S` inicia el cronómetro después de leer
-el enunciado. T1 termina al elegir bando y abrir el primer ?? propio; T3 al enviar
+el enunciado. T1 termina al abrir el primer ?? del bando evaluado, sin elegir color; T3 al enviar
 la consulta del error y mostrar su respuesta; T4 con consulta de alternativa o
 comparación y respuesta visible, o variante alternativa abierta; T5 al abrir otro
 error pendiente. **T2 es manual**: pulsa **Terminar tarea 2** / `Ctrl+Alt+E` tras la
@@ -135,7 +135,14 @@ material pesado hasta que el servidor confirme el respaldo completo. Entonces se
 liberan automáticamente los fragmentos y las instantáneas de esa sesión en el
 navegador y se conserva un registro ligero. No se borra nada del servidor.
 
-En Resultados puedes abrir/exportar los PNG de calor y evolución por tarea y
+En Resultados, **Ver vídeo con capas** abre el reproductor sin generar ni descargar
+nada automáticamente. Activa **Punto de mirada** para el punto móvil o **Recorrido
+numerado (fijaciones estimadas)** para los números y pulsa Reproducir. Puedes apagar
+el calor para ver solo los puntos. Si quieres un archivo, usa **Vídeo con mirada**
+o **Vídeo con recorrido numerado**: son descargas opcionales, no modifican el original.
+Cerrar el reproductor devuelve a Resultados. No hace falta generar el calor primero.
+
+También puedes abrir/exportar los PNG de calor y evolución por tarea y
 **Generar vídeo con mapa de calor** desde el original almacenado en el servidor,
 incluso tras limpiar IndexedDB o abrir otro navegador. No se codifica calor durante
 las tareas ni se obliga a generarlo para confirmar el respaldo original. El mapa
