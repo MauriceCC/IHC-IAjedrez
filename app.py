@@ -23,6 +23,8 @@ ROOT = Path(__file__).parent
 app = FastAPI(title="IAjedrez local")
 engine_lock = review.ENGINE_LOCK
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+from evaluation_storage import router as evaluation_router
+app.include_router(evaluation_router)
 
 
 class Position(BaseModel):

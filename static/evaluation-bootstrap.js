@@ -7,6 +7,6 @@
    await new Promise((resolve,reject)=>{const tag=document.createElement('script');tag.src='/static/'+file+'?v=global-heat-8';tag.onload=resolve;tag.onerror=reject;document.body.append(tag);});
   }
   if(p.get('eyetrack')==='1')await window.IHCEvaluation.setMethod('eye',true);
-  if(p.get('evaluation')==='1')for(const file of ['usability-protocol.js','usability-protocol-core.js','usability-protocol-ui.js','evaluation-semantic.js'])await new Promise((resolve,reject)=>{const tag=document.createElement('script');tag.src='/static/'+file+'?v=protocol-2';tag.onload=resolve;tag.onerror=reject;document.body.append(tag);});
+  if(p.get('evaluation')==='1')for(const file of ['usability-protocol.js','usability-protocol-core.js','usability-protocol-ui.js','evaluation-semantic.js','evaluation-archive.js'])await new Promise((resolve,reject)=>{const tag=document.createElement('script');tag.src='/static/'+file+'?v=protocol-3';tag.onload=resolve;tag.onerror=reject;document.body.append(tag);});
  }catch(error){console.error('No se pudo cargar la evaluación IHC',error);const alert=document.createElement('p');alert.textContent='No se pudo cargar la evaluación IHC. Recarga la página y comprueba los recursos locales.';alert.setAttribute('role','alert');document.body.append(alert);}
 })();

@@ -10,7 +10,7 @@
  const lastEnvironment=new Map();
  const notify=()=>observers.forEach(fn=>fn());
   function record(event,fields={}){const run=api.protocol?.activeRun||activeRun,row={event,t:now(),session_id:session.id,pid:session.pid,task_id:run?.task_id||null,run_id:run?.id||null,...fields};session.events.push(row);api.protocol?.observe(row);return row;}
- function save(){if(root.__studyExport)session.eye=root.__studyExport();session.pending_response=blockStart===null?null:{start_t:blockStart,sources:[...blocks.keys()]};const result=S.save(session);persistenceError=result.error||'';return result;}
+  function save(){if(api.localCleared)return {ok:true};if(root.__studyExport)session.eye=root.__studyExport();session.pending_response=blockStart===null?null:{start_t:blockStart,sources:[...blocks.keys()]};const result=S.save(session);persistenceError=result.error||'';return result;}
  function tag(row){return {...row,session_id:session.id,pid:session.pid,task_id:activeRun?.task_id||null,run_id:activeRun?.id||null,method_id:activeRun?.method_id||null};}
  function conditionMatch(el,condition){if(!el||condition?.type!=='click'||!condition.selector)return false;try{return !!el.closest(condition.selector);}catch{return false;}}
  function activation(el,t){

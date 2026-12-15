@@ -1,0 +1,166 @@
+"""Opt-in loopback-only evaluation archive. Immutable artifacts, idempotent retries."""
+import base64
+import hashlib
+import json
+import os
+import re
+import threading
+import uuid
+from pathlib import Path
+from fastapi import APIRouter, HTTPException, Request
+
+router=APIRouter(prefix='/api/eval')
+ROOT=Path(__file__).parent/'data'/'evaluaciones'
+LOCK=threading.RLock()
+MAX_ARTIFACT=64*1024*1024
+MAX_CHUNK=8*1024*1024
+MAX_VIDEO=2*1024*1024*1024
+PID=re.compile(r'^[A-Za-z0-9_-]{1,16}$')
+FILES=re.compile(r'^(sesion\.json|tareas\.csv|eventos\.csv|mirada\.csv|aoi\.csv|informe\.html|(?:heatmap|evolucion)_tarea[1-5]\.png)$')
+
+def guard(request,write=False):
+    if os.getenv('IAJEDREZ_EVALUATION')!='1' or request.query_params.get('evaluation')!='1':
+        raise HTTPException(404,'Guardado de evaluación no habilitado.')
+    if not request.client or request.client.host not in ('127.0.0.1','::1') or request.url.hostname not in ('127.0.0.1','localhost','::1'):
+        raise HTTPException(403,'Solo se permite desde loopback. Ejecuta el servidor en 127.0.0.1.')
+    origin=request.headers.get('origin')
+    if origin and origin!=f'{request.url.scheme}://{request.url.netloc}':
+        raise HTTPException(403,'Origen no permitido.')
+    if write and request.headers.get('x-iajedrez-evaluation')!='1':
+        raise HTTPException(403,'Falta la cabecera de evaluación.')
+
+async def body(request,limit):
+    result=bytearray()
+    async for part in request.stream():
+        result.extend(part)
+        if len(result)>limit:raise HTTPException(413,'Archivo demasiado grande.')
+    return bytes(result)
+
+def identity(pid,sid):
+    if not isinstance(pid,str) or not PID.fullmatch(pid):raise HTTPException(422,'PID inválido.')
+    try:
+        if str(uuid.UUID(sid))!=sid:raise ValueError()
+    except (ValueError,TypeError,AttributeError):raise HTTPException(422,'session_id debe ser un UUID canónico.')
+
+def safe(path):
+    if not path.resolve().is_relative_to(ROOT.resolve()) or any(p.is_symlink() for p in [path,*path.parents] if p!=ROOT.parent):
+        raise HTTPException(403,'Ruta de archivo no permitida.')
+    return path
+
+def atomic(path,content):
+    safe(path)
+    if path.exists():
+        if path.read_bytes()==content:return
+        raise HTTPException(409,'El archivo ya existe con otros datos; crea una sesión nueva.')
+    tmp=path.with_name('.'+path.name+'.'+uuid.uuid4().hex+'.tmp')
+    try:
+        tmp.write_bytes(content)
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+def directory(pid,sid,repeat=False,create=False):
+    identity(pid,sid);base=safe(ROOT/pid);marker=base/'.session_id'
+    if not base.exists():
+        if not create:raise HTTPException(404,'Sesión no encontrada.')
+        base.mkdir(parents=True);atomic(marker,sid.encode())
+    if marker.exists() and marker.read_text()==sid:return base
+    nested=safe(base/'sesiones'/sid)
+    if not nested.exists():
+        if not create:raise HTTPException(404,'Sesión no encontrada.')
+        if not repeat:raise HTTPException(409,'PID existente. Confirma otra sesión del mismo participante.')
+        nested.mkdir(parents=True);atomic(nested/'.session_id',sid.encode())
+    return nested
+
+def manifest(folder):
+    path=folder/'sesion.json'
+    if not path.exists():return {'complete':False,'missing':['sesion.json'],'files':[]}
+    s=json.loads(path.read_text());required=['sesion.json','tareas.csv','eventos.csv','mirada.csv','aoi.csv','informe.html']+[f'{kind}_tarea{i}.png' for kind in ('heatmap','evolucion') for i in range(1,6)]
+    recording=s.get('recording') or {};unavailable=[]
+    if recording.get('chunk_count',0)>0:
+        ext='mp4' if 'mp4' in recording.get('mime','') else 'webm';required.append('video_pantalla.'+ext)
+        if any(g.get('valid') is True for g in (s.get('eye') or {}).get('gaze',[])):required.append('video_heatmap.'+ext)
+        else:unavailable.append('video_heatmap: no hay mirada válida; no se fabrica vídeo con calor.')
+    else:unavailable.append('vídeos: no se grabó pestaña o se denegó el consentimiento.')
+    files=[p.name for p in folder.iterdir() if p.is_file() and not p.name.startswith('.')]
+    missing=[name for name in required if name not in files]
+    return {'pid':s['pid'],'session_id':s['id'],'complete':not missing,'missing':missing,'files':sorted(files),'unavailable':unavailable}
+
+@router.get('/participants')
+def participants(request:Request):
+    guard(request);items=[]
+    if ROOT.exists():
+        for p in ROOT.iterdir():
+            if p.is_dir() and not p.is_symlink() and PID.fullmatch(p.name):items.append({'pid':p.name})
+    numbers=[int(p['pid'][1:]) for p in items if re.fullmatch(r'P\d+',p['pid'])]
+    candidate=1
+    while candidate in numbers:candidate+=1
+    next_pid='P'+str(candidate).zfill(2)
+    return {'next_pid':next_pid,'participants':sorted(items,key=lambda p:(not bool(re.fullmatch(r'P\d+',p['pid'])),int(p['pid'][1:]) if re.fullmatch(r'P\d+',p['pid']) else p['pid']))}
+
+@router.get('/status')
+def status(request:Request,pid:str,session_id:str):
+    guard(request)
+    with LOCK:return manifest(directory(pid,session_id))
+
+@router.post('/save')
+async def save(request:Request):
+    guard(request,True)
+    try:payload=json.loads(await body(request,MAX_ARTIFACT*2))
+    except (ValueError,UnicodeDecodeError):raise HTTPException(422,'JSON inválido.')
+    if not isinstance(payload,dict):raise HTTPException(422,'Objeto JSON requerido.')
+    pid,sid,name=payload.get('pid'),payload.get('session_id'),payload.get('filename')
+    identity(pid,sid)
+    if not isinstance(name,str) or not FILES.fullmatch(name):raise HTTPException(422,'Nombre de archivo no permitido.')
+    data=payload.get('data')
+    try:
+        if name=='sesion.json':
+            if not isinstance(data,dict) or data.get('id')!=sid or data.get('pid')!=pid or data.get('status')!='finalizada' or not isinstance(data.get('usability'),dict):raise ValueError()
+            content=json.dumps(data,ensure_ascii=False,allow_nan=False).encode()
+        elif name.endswith('.png'):
+            content=base64.b64decode(data,validate=True)
+            if not content.startswith(b'\x89PNG\r\n\x1a\n'):raise ValueError()
+        else:
+            if not isinstance(data,str):raise ValueError()
+            content=data.encode('utf-8')
+    except (ValueError,TypeError):raise HTTPException(422,'Datos del archivo inválidos.')
+    if len(content)>MAX_ARTIFACT:raise HTTPException(413,'Archivo demasiado grande.')
+    with LOCK:
+        folder=directory(pid,sid,payload.get('confirm_repeat') is True,True)
+        if name!='sesion.json' and not (folder/'sesion.json').exists():raise HTTPException(409,'Guarda primero sesion.json.')
+        atomic(folder/name,content)
+        return {**manifest(folder),'saved':name,'sha256':hashlib.sha256(content).hexdigest()}
+
+@router.post('/video')
+async def video(request:Request,pid:str,session_id:str,kind:str,ext:str,index:int=0,total:int=1,finalize:bool=False):
+    guard(request,True);identity(pid,session_id)
+    if kind not in ('pantalla','heatmap') or ext not in ('webm','mp4') or not 1<=total<=10000 or not 0<=index<total:raise HTTPException(422,'Parámetros de vídeo inválidos.')
+    content=await body(request,MAX_CHUNK)
+    with LOCK:
+        folder=directory(pid,session_id)
+        if not (folder/'sesion.json').exists():raise HTTPException(409,'Guarda primero sesion.json.')
+        prefix=f'.video_{kind}.{ext}.{total}.';target=folder/f'video_{kind}.{ext}'
+        if not finalize:
+            if not content:raise HTTPException(422,'Fragmento vacío.')
+            atomic(folder/(prefix+str(index).zfill(5)),content)
+            return {'saved_part':index,'session_id':session_id}
+        parts=[safe(folder/(prefix+str(i).zfill(5))) for i in range(total)]
+        if not all(p.exists() for p in parts):raise HTTPException(409,'Faltan fragmentos de vídeo.')
+        if sum(p.stat().st_size for p in parts)>MAX_VIDEO:raise HTTPException(413,'Vídeo demasiado grande.')
+        header=parts[0].read_bytes()[:16]
+        if ext=='webm' and not header.startswith(b'\x1aE\xdf\xa3') or ext=='mp4' and b'ftyp' not in header:raise HTTPException(422,'La cabecera no corresponde al formato de vídeo.')
+        tmp=folder/('.'+target.name+'.'+uuid.uuid4().hex+'.tmp')
+        try:
+            digest=hashlib.sha256()
+            with tmp.open('wb') as out:
+                for p in parts:
+                    block=p.read_bytes();out.write(block);digest.update(block)
+            safe(target)
+            if target.exists():
+                old=hashlib.sha256()
+                with target.open('rb') as source:
+                    while block:=source.read(1024*1024):old.update(block)
+                if old.digest()!=digest.digest():raise HTTPException(409,'El vídeo ya existe con otros datos.')
+            else:tmp.replace(target)
+        finally:tmp.unlink(missing_ok=True)
+        return {**manifest(folder),'saved':target.name,'sha256':digest.hexdigest()}

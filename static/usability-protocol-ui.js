@@ -8,6 +8,7 @@
  function save(){E.refreshCapture();E.save();}
  function begin(participant){if(E.session.usability)throw Error('Esta sesión ya tiene participante. Finaliza, guarda y recarga para el siguiente.');if(!bridge.ready())throw Error('Espera a que cargue la partida.');if(!/^[A-Za-z0-9_-]{1,16}$/.test(participant.pid))throw Error('PID: 1–16 letras, números, _ o -.');if(E.activeRun)throw Error('Finaliza primero la tarea KLM.');E.session.pid=participant.pid;E.capture.pid=participant.pid;
   E.session.usability={version:1,participant,game:new URLSearchParams(location.search).get('game')||'entrevista',tasks:P.tasks.map(t=>({...t})),runs:[]};
+  try{const key='iajedrez:participant:'+participant.pid+':sessions',ids=JSON.parse(localStorage.getItem(key)||'[]');localStorage.setItem(key,JSON.stringify([...new Set([...ids,E.session.id])]));}catch{flash('No se pudo respaldar el índice local; exporta antes de cerrar.');}
   E.protocol=C.create({data:E.session.usability,tasks:P.tasks,now:E.now,emit:E.record,context:()=>bridge.expected()});
   bridge.beginParticipant(`${participant.pid}:${E.session.id}`,participant.bando);E.record('protocolo_participante',{participant});save();flash('Participante listo. Ctrl+Alt+S inicia tarea 1.');
  }

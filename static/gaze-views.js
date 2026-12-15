@@ -102,5 +102,7 @@
   function stop(){if(stopped)return;stopped=true;clearTimeout(timer);observer.disconnect();controller.abort();}
   return {context,locate,mark,stop,meta,frames,async frame(id){return frames.get(id)||await get(session.id+':'+id);},flush:()=>Promise.all([...pending])};
  }
- root.GazeViews={create,getFrame:(session,id)=>get(session+':'+id),putData:(session,key,value)=>put(session+':'+key,value),getData:(session,key)=>get(session+':'+key),viewport};
+  async function deleteSessions(ids){const base=await db();return new Promise((resolve,reject)=>{const tx=base.transaction('frames','readwrite'),store=tx.objectStore('frames'),cursor=store.openCursor();cursor.onsuccess=()=>{const c=cursor.result;if(!c)return;if(ids.some(id=>String(c.key).startsWith(id+':')))c.delete();c.continue();};tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}
+  async function keys(){const base=await db();return new Promise((resolve,reject)=>{const req=base.transaction('frames').objectStore('frames').getAllKeys();req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+  root.GazeViews={create,getFrame:(session,id)=>get(session+':'+id),putData:(session,key,value)=>put(session+':'+key,value),getData:(session,key)=>get(session+':'+key),viewport,deleteSessions,keys};
 })(window);
