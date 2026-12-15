@@ -71,7 +71,10 @@ El vídeo original es la base; cada capa tiene su propio interruptor:
 
 * Punto ocular (predicción suavizada existente), trayectoria reciente de 1 s.
 * Recorrido numerado de **fijaciones estimadas**, activable aparte del calor.
-* Calor dinámico de los últimos 2 s y calor acumulado de la **misma vista**.
+* **Calor acumulado global de toda la sesión**, activado por defecto: no se borra
+  al cambiar módulo, tablero, consulta, vista o scroll dentro de la evaluación.
+* Como alternativas independientes: calor dinámico de los últimos 2 s y calor
+  acumulado de la **misma vista** (desactivados inicialmente).
 * Cursor, ondas de clic y eventos temporales.
 
 Hay reproducción/pausa, pasos de ±5 s, velocidad de 0,25× a 2×, línea temporal,
@@ -86,7 +89,7 @@ Exportaciones:
 | --- | --- |
 | Vídeo original | Blob de los fragmentos originales, sin recodificación ni overlays |
 | Vídeo con mirada | Punto y trayectoria ocular sobre el vídeo, con el filtro temporal seleccionado |
-| Vídeo con calor dinámico | Ventana de calor de 2 s, respetando vista, tarea y opacidad |
+| Vídeo con calor seleccionado | Exporta las capas de calor activadas: global de forma predeterminada; opcionalmente por vista y/o dinámico de 2 s. Respeta tarea y opacidad |
 | Vídeo con recorrido numerado | Círculos por duración, números de orden y flechas entre agrupaciones compatibles |
 | Mapa estático PNG… | Abre el visor estático existente para elegir vista y exportar PNG |
 | Registros temporales CSV | Gaze original, cursor, interacciones y eventos con tiempo Unix ms y `media_ms` |
@@ -152,9 +155,31 @@ sin corregir automáticamente ninguna coordenada. Al revisar datos antiguos, se
 advierte del error alto aunque la etiqueta histórica dijera «alta»; no se modifica
 esa etiqueta ni la validez original del registro.
 
-El calor acumulado es **por vista**, incluidos contenido y scroll. Cambiar de vista
-no elimina los registros previos: el reproductor lo indica y ofrece un historial
-para saltar a vistas anteriores. Nunca acumula sobre texto o tableros diferentes.
+El **acumulado global** es ahora el predeterminado del reproductor y del mapa final
+PNG. Proyecta los intervalos válidos a un plano relativo 0–1000 por eje usando el
+viewport propio de cada muestra/vista. Combina módulos y tamaños distintos **por
+posición de pantalla**, no por casilla, pieza o texto. No modifica coordenadas
+originales ni convierte pérdidas, transiciones o calibraciones en atención.
+Las pausas no añaden tiempo ni borran lo anterior. Al retroceder en el vídeo se
+recalcula únicamente el prefijo hasta ese instante, sin mostrar mirada futura.
+
+El global utiliza una escala fija de densidad temporal de 0–5 s (rojo saturado
+desde 5 s), en lugar de renormalizar la intensidad al máximo de cada fotograma:
+así no atenúa los focos antiguos al aparecer otros más intensos. Mantiene el
+kernel espacial sobre el plano relativo, por lo que no es una medición exacta de
+tiempo de fijación ni una escala de precisión ocular.
+
+El PNG global utiliza un fondo neutro y explica su interpretación. El vídeo
+global lleva la indicación «pantalla relativa entre módulos» incorporada. El
+botón de vídeo exporta las capas de calor seleccionadas y su configuración queda
+congelada durante la exportación. «Toda la grabación» mantiene el acumulado total;
+seleccionar expresamente una tarea recalcula su subconjunto, no modifica datos.
+El mapa estático puede incluir mirada válida previa al comienzo del vídeo; el
+reproductor/exportación solo suma intervalos que tienen vídeo sincronizado.
+
+El acumulado **por vista** sigue disponible como alternativa: ese modo sí separa
+contenido y scroll. Su historial permite saltar a vistas anteriores sin perder
+sus registros, y no mezcla coordenadas de textos o tableros distintos.
 Los clics y cambios de foco que no alteran contenido conservan la misma vista.
 El pulso decorativo del contador de revisados se omite en las instantáneas y en
 la comparación de clases; el contador, selecciones, textos, scroll y tablero sí
@@ -187,10 +212,11 @@ Se presupone la captura completa de la pestaña, sin recorte/Region Capture exte
 La mirada solo se sostiene hasta 100 ms tras una muestra válida; no se interpola
 entre predicciones. La trayectoria se corta ante pérdidas, huecos de más de 250 ms,
 cambios de vista o segmento. El calor usa los intervalos dwell válidos del analizador
-estático y los intersecta con los segmentos grabados. No mezcla píxeles de contenidos
-distintos; si el contexto de vista no es reciente, no se pinta calor especulativo.
-La paleta azul→rojo tiene escala relativa al mapa de ese instante, no una escala
-absoluta comparable entre todos los fotogramas. WebGazer sigue siendo una estimación
+estático y los intersecta con los segmentos grabados. Las capas por vista no mezclan
+píxeles de contenidos distintos; el global los combina solo como pantalla relativa.
+Sin nuevos intervalos válidos, el global conserva lo acumulado, pero no añade calor
+especulativo. La paleta azul→rojo es fija en el global y relativa al máximo del
+instante en las capas por vista/dinámica. WebGazer sigue siendo una estimación
 por webcam, no un instrumento clínico ni detector de fijaciones.
 
 El navegador puede ignorar `cursor:'never'` y grabarlo dentro del vídeo. Se solicita
@@ -226,6 +252,7 @@ node --test tests/test_*.js
 venv/bin/python tests/ui_session_replay.py
 venv/bin/python tests/ui_recording_viewport.py
 venv/bin/python tests/ui_gaze_view_identity.py
+venv/bin/python tests/ui_global_heatmap.py
 venv/bin/python tests/ui_gaze_heatmap.py
 venv/bin/python tests/ui_eyetrack.py
 venv/bin/python tests/ui_usability.py

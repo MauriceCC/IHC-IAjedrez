@@ -109,6 +109,12 @@ def run():
         page.get_by_role('button',name='Finalizar evaluación',exact=True).click()
         expect(page.locator('#gaze-review-controls')).to_be_visible()
         expect(page.locator('#gh-png')).to_be_enabled(timeout=15000)
+        expect(page.locator('#gh-mode')).to_have_value('global')
+        expect(page.locator('#gh-legend')).to_contain_text('escala fija')
+        expect(page.locator('#gh-warning')).to_contain_text('sin separar módulos')
+        total_attention = page.evaluate('(GazeHeatmapCore.analyse(IHCEvaluation.exportData()).attention_ms/1000).toFixed(2)')
+        expect(page.locator('#gh-quality')).to_contain_text('Atención estimada: ' + total_attention + ' s')
+        expect(page.locator('#gh-view')).to_be_disabled()
         assert page.evaluate('window.cameraStops') == 1
         # Regresión: al abrir se ve el calor; recorrido/ambos son opcionales.
         expect(page.locator('#gh-layers')).to_have_value('heat')
@@ -134,6 +140,7 @@ def run():
         assert width == 1440 and height >= 1100  # vista 1000 px + pie de leyendas
         (OUT/'iajedrez-final-gaze.png').write_bytes(png)
         scrolled_id = page.evaluate("IHCEvaluation.session.gaze_views.views.find(v=>v.scroll.containers.some(c=>c.selector==='#results'&&c.top>=180)).id")
+        page.locator('#gh-mode').select_option('pixels')
         page.locator('#gh-view').select_option(scrolled_id)
         expect(page.locator('#gh-png')).to_be_enabled()
         with page.expect_download(timeout=20000) as event:

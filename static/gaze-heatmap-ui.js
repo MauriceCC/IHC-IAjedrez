@@ -16,10 +16,10 @@
    for(const region of view.regions){const value=analysis.regions[region.name]||0;if(!value||!max)continue;const [r,g,b]=C.color(value/max),box=region.visible;ctx.fillStyle=`rgba(${r},${g},${b},.75)`;ctx.fillRect(box.left,box.top,Math.max(0,box.right-box.left),Math.max(0,box.bottom-box.top));ctx.font='bold 14px system-ui';ctx.strokeStyle='white';ctx.lineWidth=4;const text=`${region.name}: ${(value/1000).toFixed(2)} s`;ctx.strokeText(text,box.left+8,box.top+20);ctx.fillStyle='#142339';ctx.fillText(text,box.left+8,box.top+20);}
    return max;
   }
-  const density=C.density(analysis.points,canvas.width,canvas.height),small=document.createElement('canvas');small.width=density.width;small.height=density.height;
+   const global=mode==='global',density=C.density(global?C.screenPoints(analysis.points,session.gaze_views?.views):analysis.points,global?C.screenSize:canvas.width,global?C.screenSize:canvas.height,{cell:global?8:4}),max=global?C.globalScaleMs:density.max_ms,small=document.createElement('canvas');small.width=density.width;small.height=density.height;
   const context=small.getContext('2d'),image=context.createImageData(small.width,small.height);
-  for(let i=0;i<density.data.length;i++){const ratio=density.max_ms?density.data[i]/density.max_ms:0;if(ratio<.005)continue;const rgb=C.color(ratio);for(let j=0;j<3;j++)image.data[i*4+j]=rgb[j];image.data[i*4+3]=Math.round(235*Math.min(1,1.6*Math.sqrt(ratio)));}
-  context.putImageData(image,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(small,0,0,canvas.width,canvas.height);return density.max_ms;
+   for(let i=0;i<density.data.length;i++){const ratio=max?density.data[i]/max:0;if(ratio<.005)continue;const rgb=C.color(ratio);for(let j=0;j<3;j++)image.data[i*4+j]=rgb[j];image.data[i*4+3]=Math.round(235*Math.min(1,1.6*Math.sqrt(ratio)));}
+   context.putImageData(image,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(small,0,0,canvas.width,canvas.height);return max;
  }
  function open(initial){
   if(root.IHCEvaluation?.session.status==='activa')throw Error('Finaliza la evaluación actual antes de visualizar mapas de calor.');
@@ -27,13 +27,15 @@
   const previousFilter=document.documentElement.style.filter;document.documentElement.style.filter='';
   let sessions=[];try{sessions=root.EvaluationStore.loadAll().sessions.filter(s=>s.status==='finalizada');}catch{}
   const byId=new Map(sessions.map(s=>[s.id,s]));byId.set(initial.id,initial);sessions=[...byId.values()];
-  let session=initial,task='all',mode='pixels',viewId=null,view=null,analysis=null,html=null,max=0,revision=0,fixationSession=null,fixations=[],selectedFixations=[];
+   let session=initial,task='all',mode='global',viewId=null,view=null,analysis=null,html=null,max=0,revision=0,fixationSession=null,fixations=[],selectedFixations=[];
   const abort=new AbortController(),stage=document.createElement('div'),panel=document.createElement('aside');
   const taskFilter=()=>task==='all'||task==='none'?task:{id:task.slice(5)};
   stage.id='gaze-review-stage';stage.dataset.evaluationUi='';stage.innerHTML='<div class="gh-scene"><iframe sandbox title="Vista registrada de la interfaz real de IAjedrez"></iframe><canvas aria-label="Mapa de calor de mirada ponderado por tiempo"></canvas></div>';
   panel.id='gaze-review-controls';panel.dataset.evaluationUi='';panel.setAttribute('aria-label','Resultados finales de mirada');
   panel.innerHTML=`<details open><summary>Mapa final de mirada</summary><p>Vista registrada de IAjedrez. No es un mapa de clics.</p><label>Sesión<select id="gh-session">${sessions.map(s=>`<option value="${esc(s.id)}">${esc(s.pid)} · ${esc(s.id.slice(0,8))}</option>`).join('')}</select></label><label>Tarea<select id="gh-task"></select></label><label>Representación<select id="gh-mode"><option value="pixels">Mirada en una vista concreta</option><option value="regions">General por regiones</option></select></label><label>Vista / estado<select id="gh-view"></select></label><label><input type="checkbox" id="gh-visible" checked> Mostrar mapa</label><label>Opacidad <output id="gh-opacity-value">65 %</output><input type="range" id="gh-opacity" min="5" max="100" value="65"></label><div class="gh-gradient" aria-label="Escala de intensidad de azul (menor) a rojo (mayor)"></div><p id="gh-legend"></p><p id="gh-quality"></p><p id="gh-warning" role="status"></p><div id="gh-regions"></div><button id="gh-png">Descargar PNG: interfaz + mapa</button><button id="gh-csv">Descargar mirada original CSV</button><button id="gh-close">Cerrar visualización</button></details>`;
-  document.body.append(stage,panel);const $=id=>panel.querySelector('#'+id),scene=stage.querySelector('.gh-scene'),iframe=stage.querySelector('iframe'),canvas=stage.querySelector('canvas');
+   document.body.append(stage,panel);const $=id=>panel.querySelector('#'+id),scene=stage.querySelector('.gh-scene'),iframe=stage.querySelector('iframe'),canvas=stage.querySelector('canvas');
+   $('gh-mode').insertAdjacentHTML('afterbegin','<option value="global">Acumulado global · toda la sesión (pantalla relativa)</option>');$('gh-mode').value=mode;
+   panel.querySelector('details>p').textContent='Mirada válida, no clics. El modo global combina posiciones relativas de pantalla; el modo por vista conserva el contenido registrado.';
   canvas.className='gh-heatmap';const scanCanvas=document.createElement('canvas');scanCanvas.className='gh-scanpath';scanCanvas.setAttribute('aria-label','Recorrido numerado de fijaciones estimadas');scene.append(scanCanvas);
   $('gh-visible').closest('label').insertAdjacentHTML('beforebegin','<label>Capas<select id="gh-layers"><option value="heat">Solo mapa de calor</option><option value="scan">Solo recorrido numerado</option><option value="both">Calor + recorrido numerado</option></select></label><p id="gh-scan-info"></p>');
   $('gh-csv').insertAdjacentHTML('afterend','<button id="gh-fixations-csv">Descargar fijaciones estimadas CSV</button>');
@@ -45,30 +47,31 @@
    if(!viewId)viewId=best();$('gh-view').value=viewId||'all';
   }
   function fit(){if(!view)return;const scale=Math.min(innerWidth/view.viewport.width,innerHeight/view.viewport.height);Object.assign(scene.style,{width:view.viewport.width+'px',height:view.viewport.height+'px',transform:`scale(${scale})`,left:(innerWidth-view.viewport.width*scale)/2+'px',top:(innerHeight-view.viewport.height*scale)/2+'px'});}
-  function opacity(){const layers=mode==='regions'?'heat':$('gh-layers').value;canvas.style.opacity=Number($('gh-opacity').value)/100;$('gh-opacity-value').textContent=$('gh-opacity').value+' %';canvas.hidden=!$('gh-visible').checked||layers==='scan';scanCanvas.hidden=!$('gh-visible').checked||layers==='heat';}
+   function opacity(){const layers=mode!=='pixels'?'heat':$('gh-layers').value;canvas.style.opacity=Number($('gh-opacity').value)/100;$('gh-opacity-value').textContent=$('gh-opacity').value+' %';canvas.hidden=!$('gh-visible').checked||layers==='scan';scanCanvas.hidden=!$('gh-visible').checked||layers==='heat';}
   async function render(){
    const current=++revision;scene.hidden=true;$('gh-warning').textContent='Preparando mapa…';$('gh-png').disabled=true;
-    analysis=C.analyse(session,{task:taskFilter(),view:mode==='regions'?(viewId||'all'):viewId});
+     analysis=C.analyse(session,{task:taskFilter(),view:mode==='global'?'all':mode==='regions'?(viewId||'all'):viewId});
     analysis.low_quality ||= root.EyeTrackCore.calibrationAssessment(analysis.calibration_error_px,session.gaze_views?.views?.find(v=>v.id===viewId)?.viewport).low_quality;
    if(fixationSession!==session){fixations=root.GazeScanpath.estimate(C.analyse(session).points);fixationSession=session;}
-   selectedFixations=mode==='regions'?[]:root.GazeScanpath.select(fixations,{view:viewId,task:taskFilter()});
-   $('gh-layers').disabled=mode==='regions';
-   $('gh-scan-info').textContent=mode==='regions'?'El recorrido numerado requiere una vista concreta, no el resumen entre vistas.':`${selectedFixations.length} fijaciones estimadas · números = orden global de la sesión; tamaño = duración. Agrupación por dispersión ≤100 px y duración ≥150 ms. No son fijaciones medidas con precisión profesional.`;
+    selectedFixations=mode!=='pixels'?[]:root.GazeScanpath.select(fixations,{view:viewId,task:taskFilter()});
+    $('gh-layers').disabled=mode!=='pixels';$('gh-view').disabled=mode==='global';iframe.title=mode==='global'?'Pantalla relativa acumulada de toda la evaluación':'Vista registrada de la interfaz real de IAjedrez';
+    $('gh-scan-info').textContent=mode!=='pixels'?'El recorrido numerado requiere una vista concreta, no el resumen entre vistas.':`${selectedFixations.length} fijaciones estimadas · números = orden global de la sesión; tamaño = duración. Agrupación por dispersión ≤100 px y duración ≥150 ms. No son fijaciones medidas con precisión profesional.`;
    const views=session.gaze_views?.views||[];view=views.find(v=>v.id===viewId)||views.find(v=>v.id===best())||null;
    const error=analysis.calibration_error_px;
    $('gh-quality').textContent=`Calibración: ${error===null?'sin error válido registrado':error.toFixed(1)+' px'} · ${analysis.valid_samples} muestras válidas · ${analysis.excluded_samples} excluidas · Sesión: ${((analysis.session_duration_ms||0)/1000).toFixed(1)} s · Atención estimada: ${(analysis.attention_ms/1000).toFixed(2)} s.`;
    $('gh-regions').innerHTML=Object.entries(analysis.regions).map(([name,ms])=>`<div>${esc(name)}: <strong>${(ms/1000).toFixed(2)} s</strong></div>`).join('');
    const warnings=[];if(analysis.low_quality)warnings.push('Advertencia: calibración insuficiente o desconocida. Este mapa no garantiza precisión.');if(session.gaze_views?.storage_error)warnings.push(session.gaze_views.storage_error);if(session.gaze_views?.capture_error)warnings.push(session.gaze_views.capture_error);if(root.IHCEvaluation?.session.id===session.id&&root.IHCEvaluation.persistenceError)warnings.push(root.IHCEvaluation.persistenceError);if(!analysis.points.length)warnings.push('No hay intervalos de mirada válidos para este filtro.');
    if(!view){stage.hidden=true;$('gh-warning').textContent=warnings.concat('La sesión no contiene vistas registradas; no se superponen coordenadas antiguas sin contexto.').join(' ');return;}
-   let nextHTML;try{nextHTML=await frame(session,view.id);}catch{nextHTML=null;}
+    let nextHTML;if(mode==='global'){nextHTML='<body xmlns="http://www.w3.org/1999/xhtml" style="position:relative;display:block;margin:0;width:'+view.viewport.width+'px;height:'+view.viewport.height+'px;background:#f5f8fc"><p style="position:absolute;top:12px;left:16px;margin:0;color:#19314f;font:14px system-ui">Pantalla relativa · toda la evaluación · no representa una vista concreta</p></body>';}else{try{nextHTML=await frame(session,view.id);}catch{nextHTML=null;}}
    if(current!==revision)return;
    html=nextHTML;
    if(!html){stage.hidden=true;$('gh-warning').textContent=warnings.concat('No se encontró la instantánea local de esta vista. El CSV sigue disponible.').join(' ');return;}
    stage.hidden=false;iframe.onload=()=>{if(current===revision)scene.hidden=false;};iframe.srcdoc=documentHTML(session,view,html);Object.assign(iframe.style,{width:view.viewport.width+'px',height:view.viewport.height+'px'});max=paint(canvas,session,view,mode,analysis);scanCanvas.width=canvas.width;scanCanvas.height=canvas.height;root.GazeScanpath.draw(scanCanvas.getContext('2d'),selectedFixations);fit();opacity();
-   $('gh-legend').textContent=`Azul → rojo: 0 → ${(max/1000).toFixed(2)} s ${mode==='regions'?'por región. Las regiones pueden sumar vistas distintas; no se mezclan posiciones.':'de densidad temporal máxima (kernel 40 px). Escala relativa a este filtro.'}`;
-   $('gh-warning').textContent=warnings.join(' ')||'Solo coordenadas válidas de mirada; calibración, validación, paneles del evaluador y transiciones excluidos.';$('gh-png').disabled=false;
+    $('gh-legend').textContent=`Azul → rojo: 0 → ${(max/1000).toFixed(2)} s ${mode==='global'?'de densidad; escala fija, rojo saturado desde 5 s. Posiciones relativas entre módulos y tamaños de viewport, no piezas ni textos.':mode==='regions'?'por región. Las regiones pueden sumar vistas distintas; no se mezclan posiciones.':'de densidad temporal máxima (kernel 40 px). Escala relativa a este filtro.'}`;
+    $('gh-png').textContent=mode==='global'?'Descargar PNG: acumulado global':'Descargar PNG: interfaz + mapa';
+    $('gh-warning').textContent=(mode==='global'?'Acumula toda la sesión sin separar módulos, vistas ni scroll. Fondo neutro: no atribuir este mapa a un tablero o texto concreto. ':'')+(warnings.join(' ')||'Solo coordenadas válidas de mirada; calibración, validación, paneles del evaluador y transiciones excluidos.');$('gh-png').disabled=false;
   }
-  $('gh-session').onchange=()=>{session=byId.get($('gh-session').value);task='all';mode='pixels';viewId=null;$('gh-mode').value=mode;choices();render();};
+   $('gh-session').onchange=()=>{session=byId.get($('gh-session').value);task='all';mode='global';viewId=null;$('gh-mode').value=mode;choices();render();};
   $('gh-task').onchange=()=>{task=$('gh-task').value;viewId=mode==='regions'?'all':best();choices();render();};
   $('gh-mode').onchange=()=>{mode=$('gh-mode').value;viewId=mode==='regions'?'all':best();choices();render();};
   $('gh-view').onchange=()=>{viewId=$('gh-view').value;if(viewId==='all'){mode='regions';$('gh-mode').value=mode;}render();};
@@ -86,9 +89,9 @@
     const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="100%" height="100%"><html xmlns="http://www.w3.org/1999/xhtml" class="${classes}" style="${esc(exp.view.state.root_style||'')}"><head><style>${xml(exp.session.gaze_views.css)}</style></head>${exp.html}</html></foreignObject></svg>`;
     const image=new Image();await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('El navegador no pudo rasterizar esta vista.'));image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);});
     const output=document.createElement('canvas'),ctx=output.getContext('2d');ctx.font='13px system-ui';
-    const lines=[...wrap(ctx,`Mirada · ${exp.session.pid} · ${exp.session.id} · ${exp.view.id} · tarea: ${exp.task}`,w-24),...wrap(ctx,`Calibración: ${errorText(exp.analysis.calibration_error_px)} · ${exp.analysis.valid_samples} muestras · atención: ${(exp.analysis.attention_ms/1000).toFixed(2)} s${exp.analysis.low_quality?' · CALIDAD INSUFICIENTE':''}`,w-24)];
+     const lines=[...wrap(ctx,`Mirada · ${exp.session.pid} · ${exp.session.id} · ${exp.mode==='global'?'GLOBAL: pantalla relativa entre módulos, no piezas/textos':exp.view.id} · tarea: ${exp.task}`,w-24),...wrap(ctx,`Calibración: ${errorText(exp.analysis.calibration_error_px)} · ${exp.analysis.valid_samples} muestras · atención: ${(exp.analysis.attention_ms/1000).toFixed(2)} s${exp.analysis.low_quality?' · CALIDAD INSUFICIENTE':''}`,w-24)];
     if(exp.scanVisible)lines.push(...wrap(ctx,'Recorrido numerado: fijaciones ESTIMADAS · orden global · tamaño por duración · dispersión ≤100 px / mínimo 150 ms',w-24));
-    const legend=wrap(ctx,`0 → ${(exp.max/1000).toFixed(2)} s · ${exp.mode==='regions'?'general por regiones':'densidad temporal, vista registrada'} · opacidad ${Math.round(exp.opacity*100)}%${exp.visible?'':' · CALOR OCULTO'}`,w-24),footer=Math.max(100,18*(lines.length+legend.length)+44);
+     const legend=wrap(ctx,`0 → ${(exp.max/1000).toFixed(2)} s · ${exp.mode==='global'?'global acumulado; escala fija, rojo saturado desde 5 s':exp.mode==='regions'?'general por regiones':'densidad temporal, vista registrada'} · opacidad ${Math.round(exp.opacity*100)}%${exp.visible?'':' · CALOR OCULTO'}`,w-24),footer=Math.max(100,18*(lines.length+legend.length)+44);
     output.width=w;output.height=h+footer;ctx.fillStyle='#fff';ctx.fillRect(0,0,w,output.height);ctx.drawImage(image,0,0);
     if(exp.visible){ctx.globalAlpha=exp.opacity;ctx.drawImage(layer,0,0);ctx.globalAlpha=1;}
     if(exp.scanVisible)ctx.drawImage(scanLayer,0,0);

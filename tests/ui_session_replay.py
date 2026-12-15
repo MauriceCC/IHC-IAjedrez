@@ -123,7 +123,8 @@ def run():
         page.locator('#sr-play').click()
         assert page.evaluate('document.querySelector("#session-replay video").currentTime')>0
         # Regresión: calor acumulado visible por defecto; recorrido numerado opcional.
-        expect(page.locator('[data-layer="cumulative"]')).to_be_checked()
+        expect(page.locator('[data-layer="global"]')).to_be_checked()
+        expect(page.locator('[data-layer="cumulative"]')).not_to_be_checked()
         expect(page.locator('[data-layer="scanpath"]')).not_to_be_checked()
         page.locator('[data-layer="dynamic"]').check()
         page.locator('[data-layer="cumulative"]').check()
