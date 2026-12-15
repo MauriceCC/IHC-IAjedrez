@@ -33,6 +33,11 @@ def run():
             ack=page.evaluate('EvaluationArchive.save()');assert ack['complete'],ack
         assert (Path(tmp)/'evaluaciones/P01/sesion.json').exists()
         assert (Path(tmp)/'evaluaciones/P01/sesiones'/ids[-1]/'sesion.json').exists()
+        # A complete metadata-only manifest cannot authorize deleting a stray
+        # original recording chunk which has not actually been backed up.
+        page.evaluate('GazeViews.putData(IHCEvaluation.session.id,"recording-0",new Blob(["unbacked"]))')
+        assert page.evaluate('async()=>{try{await EvaluationArchive.cleanup();return false}catch{return true}}')
+        page.evaluate('()=>new Promise((resolve,reject)=>{const r=indexedDB.open("iajedrez-evaluation-views",1);r.onsuccess=()=>{const db=r.result,tx=db.transaction("frames","readwrite");tx.objectStore("frames").delete(IHCEvaluation.session.id+":recording-0");tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>reject(tx.error);};})')
         assert page.evaluate('EvaluationArchive.cleanup()') is True
         assert page.evaluate('(id)=>localStorage.getItem("iajedrez:evaluation:"+id)!==null',ids[1])
         assert page.evaluate('(ids)=>Promise.all(ids.map(id=>GazeViews.getData(id,"fixture")))',[ids[0],ids[-1]])==[None,None]

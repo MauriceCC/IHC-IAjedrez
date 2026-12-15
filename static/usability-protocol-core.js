@@ -12,7 +12,7 @@
   function result(value){if(!outcomes.includes(value))throw Error('Resultado inválido.');if(active)stop();if(!pending)throw Error('No hay un intento pendiente de calificar.');pending.resultado=value;if(['lograda','lograda_con_ayuda'].includes(value)){for(const id of pending.hitos_esperados.filter(id=>['identifica_jugadas','explica_error','explica_diferencia'].includes(id)))pending.hitos_alcanzados.push({id,t:now(),confirmado_moderador:true});}emit('protocolo_resultado',{task_id:pending.task_id,run_id:pending.id,resultado:value});pending=null;}
   function help(){if(!active)throw Error('Inicia una tarea antes de registrar ayuda.');active.ayudas++;emit('protocolo_ayuda',{ayudas:active.ayudas});}
   function hit(name,t=now()){if(active&&!active.hitos_alcanzados.some(h=>h.id===name))active.hitos_alcanzados.push({id:name,t});}
-  function observe(e){if(!active)return;const waiting=active.esperas.find(w=>w.id_solicitud===e.id_solicitud&&w.end_t===null);
+  function observe(e){if(!active||e.run_id&&e.run_id!==active.id)return;const waiting=active.esperas.find(w=>w.id_solicitud===e.id_solicitud&&w.end_t===null);
    if(['respuesta_visible','consulta_fallida'].includes(e.event)&&waiting){waiting.end_t=e.t;waiting.status=e.event;if(e.event==='respuesta_visible')active.latencias.push(e.t-waiting.start_t);}
    if(pauseReasons.size)return;
    if(e.event==='clic')active.clics++;

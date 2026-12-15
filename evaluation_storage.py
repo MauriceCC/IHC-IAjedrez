@@ -30,6 +30,9 @@ def guard(request,write=False):
         raise HTTPException(403,'Falta la cabecera de evaluación.')
 
 async def body(request,limit):
+    try:
+        if int(request.headers.get('content-length','0'))>limit:raise HTTPException(413,'Archivo demasiado grande.')
+    except ValueError:raise HTTPException(400,'Content-Length inválido.')
     result=bytearray()
     async for part in request.stream():
         result.extend(part)
@@ -79,8 +82,8 @@ def manifest(folder):
     recording=s.get('recording') or {};unavailable=[]
     if recording.get('chunk_count',0)>0:
         ext='mp4' if 'mp4' in recording.get('mime','') else 'webm';required.append('video_pantalla.'+ext)
-        if any(g.get('valid') is True for g in (s.get('eye') or {}).get('gaze',[])):required.append('video_heatmap.'+ext)
-        else:unavailable.append('video_heatmap: no hay mirada válida; no se fabrica vídeo con calor.')
+        if s.get('usability',{}).get('video_heatmap_disponible',any(g.get('valid') is True for g in (s.get('eye') or {}).get('gaze',[]))):required.append('video_heatmap.'+s.get('usability',{}).get('video_heatmap_ext',ext))
+        else:unavailable.append('video_heatmap: no hay mirada sincronizada utilizable; no se fabrica vídeo con calor.')
     else:unavailable.append('vídeos: no se grabó pestaña o se denegó el consentimiento.')
     files=[p.name for p in folder.iterdir() if p.is_file() and not p.name.startswith('.')]
     missing=[name for name in required if name not in files]
@@ -119,7 +122,7 @@ async def save(request:Request):
             content=json.dumps(data,ensure_ascii=False,allow_nan=False).encode()
         elif name.endswith('.png'):
             content=base64.b64decode(data,validate=True)
-            if not content.startswith(b'\x89PNG\r\n\x1a\n'):raise ValueError()
+            if len(content)<24 or not content.startswith(b'\x89PNG\r\n\x1a\n') or content[12:16]!=b'IHDR':raise ValueError()
         else:
             if not isinstance(data,str):raise ValueError()
             content=data.encode('utf-8')
@@ -140,9 +143,17 @@ async def video(request:Request,pid:str,session_id:str,kind:str,ext:str,index:in
         folder=directory(pid,session_id)
         if not (folder/'sesion.json').exists():raise HTTPException(409,'Guarda primero sesion.json.')
         prefix=f'.video_{kind}.{ext}.{total}.';target=folder/f'video_{kind}.{ext}'
+        receipt_path=safe(folder/f'.video_{kind}.{ext}.receipt.json')
+        if target.exists() and receipt_path.exists():
+            receipt=json.loads(receipt_path.read_text())
+            if receipt['total']!=total:raise HTTPException(409,'El vídeo ya existe con otro número de fragmentos.')
+            if not finalize and receipt['parts'][index]!=hashlib.sha256(content).hexdigest():raise HTTPException(409,'El vídeo ya existe con otros datos.')
+            return {**manifest(folder),'saved':target.name,'sha256':receipt['sha256']}
         if not finalize:
             if not content:raise HTTPException(422,'Fragmento vacío.')
-            atomic(folder/(prefix+str(index).zfill(5)),content)
+            part_path=folder/(prefix+str(index).zfill(5))
+            if not part_path.exists() and sum(p.stat().st_size for p in folder.glob(f'.video_{kind}.{ext}.*') if p.is_file())+len(content)>MAX_VIDEO:raise HTTPException(413,'Se excede el tamaño permitido del vídeo.')
+            atomic(part_path,content)
             return {'saved_part':index,'session_id':session_id}
         parts=[safe(folder/(prefix+str(i).zfill(5))) for i in range(total)]
         if not all(p.exists() for p in parts):raise HTTPException(409,'Faltan fragmentos de vídeo.')
@@ -163,4 +174,7 @@ async def video(request:Request,pid:str,session_id:str,kind:str,ext:str,index:in
                 if old.digest()!=digest.digest():raise HTTPException(409,'El vídeo ya existe con otros datos.')
             else:tmp.replace(target)
         finally:tmp.unlink(missing_ok=True)
+        receipt={'total':total,'parts':[hashlib.sha256(p.read_bytes()).hexdigest() for p in parts],'sha256':digest.hexdigest()}
+        atomic(receipt_path,json.dumps(receipt).encode())
+        for p in parts:p.unlink()
         return {**manifest(folder),'saved':target.name,'sha256':digest.hexdigest()}

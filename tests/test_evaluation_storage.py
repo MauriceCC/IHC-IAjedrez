@@ -62,6 +62,13 @@ def test_complete_manifest_and_video_reassembly(client):
         for index,part in enumerate([video[:8],video[8:]]):assert client.post(q+f'&index={index}',headers=headers,content=part).status_code==200
         result=client.post(q+'&finalize=true',headers=headers);assert result.status_code==200
         assert (store.ROOT/pid/f'video_{kind}.webm').read_bytes()==video
+        assert not list((store.ROOT/pid).glob(f'.video_{kind}.webm.2.*'))
+        # Receipts permit identical retries after temporary parts are removed.
+        for index,part in enumerate([video[:8],video[8:]]):assert client.post(q+f'&index={index}',headers=headers,content=part).status_code==200
+        assert client.post(q+'&finalize=true',headers=headers).json()['sha256']==result.json()['sha256']
+        assert client.post(q+'&index=0',headers=headers,content=b'changed').status_code==409
+        assert client.post(q.replace('total=2','total=1')+'&finalize=true',headers=headers).status_code==409
+        assert (store.ROOT/pid/f'video_{kind}.webm').read_bytes()==video
     assert result.json()['complete'] is True
 
 def test_symlink_escape_refused(client,tmp_path):
@@ -69,3 +76,17 @@ def test_symlink_escape_refused(client,tmp_path):
     sid=str(uuid.uuid4())
     assert send(client,'P01',sid,'sesion.json',session('P01',sid)).status_code==403
     assert list(outside.iterdir())==[]
+
+def test_video_manifest_discloses_missing_recording_and_unusable_gaze(client):
+    sid=str(uuid.uuid4());pid='NO_VIDEO';s=session(pid,sid)
+    assert send(client,pid,sid,'sesion.json',s).status_code==200
+    status=store.manifest(store.ROOT/pid)
+    assert status['unavailable'] and not any(name.startswith('video_') for name in status['missing'])
+    sid=str(uuid.uuid4());pid='NO_GAZE';s=session(pid,sid)
+    s['recording']={'chunk_count':1,'mime':'video/webm'}
+    # Raw validity alone does not imply usable gaze synchronized with video.
+    s['eye']={'gaze':[{'valid':True}]};s['usability']['video_heatmap_disponible']=False
+    assert send(client,pid,sid,'sesion.json',s).status_code==200
+    status=store.manifest(store.ROOT/pid)
+    assert 'video_pantalla.webm' in status['missing'] and 'video_heatmap.webm' not in status['missing']
+    assert any('video_heatmap' in reason for reason in status['unavailable'])

@@ -3,7 +3,7 @@
  if(new URLSearchParams(location.search).get('evaluation')!=='1'||!root.IHCEvaluation)return;
  const E=root.IHCEvaluation;let request=null;
  document.querySelector('.board-controls').dataset.aoi='barra';
- function emit(event,fields={}){return E.record(event,{ply:game?focusPly():null,board_fen:game?currentPosition()?.fen:null,thread_id:state.secondary?.id||null,section_id:null,origen:'interfaz',...fields});}
+ function emit(event,fields={}){if(event==='consulta_enviada'&&request){const run=E.protocol?.activeRun||E.activeRun;request.task_id=run?.task_id||null;request.run_id=run?.id||null;}const requestContext=request&&fields.id_solicitud===request.id?{task_id:request.task_id,run_id:request.run_id}:{};return E.record(event,{ply:game?focusPly():null,board_fen:game?currentPosition()?.fen:null,thread_id:state.secondary?.id||null,section_id:null,origen:'interfaz',...fields,...requestContext});}
  const choose=choosePlayer;choosePlayer=function(color){const r=choose.apply(this,arguments);emit('bando_elegido',{color,origen:'selector_bando'});return r;};
  const nav=jump;jump=function(ply){const r=nav.apply(this,arguments);emit('jugada_navegada',{ply,origen:'jump'});return r;};
  const consult=consultMove;consultMove=function(ply){const r=consult.apply(this,arguments);if(state.explaining===ply)emit('jugada_consultada',{ply,origen:'consultMove'});return r;};

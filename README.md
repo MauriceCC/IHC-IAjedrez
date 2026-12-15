@@ -95,6 +95,56 @@ La descripción suministrada de los artículos orienta la interacción; no equiv
 
 ## Estudio local de mirada (opcional)
 
+### Protocolo de usabilidad: N participantes, cinco tareas
+
+Cronómetro independiente de KLM, resultados observados, ayudas, eventos semánticos,
+latencias, mapas por tarea, gráficos temporales e informe por sesión. El número de
+participantes no está limitado: propone P01, P02… P100 y permite PID manual
+(`^[A-Za-z0-9_-]{1,16}$`). Repetir un PID exige confirmación y crea otra sesión,
+sin sobrescribir la anterior. Sin `evaluation=1` no se carga este protocolo.
+
+```bash
+IAJEDREZ_EVALUATION=1 venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port 8765
+```
+
+Abre `http://127.0.0.1:8765/?game=entrevista&evaluation=1&protocol=1&eyetrack=1&record=1`.
+Registra el participante, acepta por separado los consentimientos, calibra y comparte
+**esta pestaña**. `Ctrl+Alt+S` inicia la tarea; `Ctrl+Alt+L/H/N/A` la termina y
+califica. `Ctrl+Alt+F` finaliza y `Ctrl+Alt+G` guarda, incluyendo vídeo con calor
+cuando hay grabación y mirada sincronizada utilizable. La codificación se realiza
+después de las tareas; mantén la pestaña visible hasta terminar.
+
+Guion, criterios, todos los atajos y cierre: [protocolo del moderador](docs/protocolo_evaluacion.md).
+
+El servidor solo acepta guardado opt-in desde loopback y el mismo origen. Guarda
+en `data/evaluaciones/<pid>/`; repeticiones en `<pid>/sesiones/<session_id>/`.
+JSON, cuatro CSV, diez PNG e `informe.html` se acompañan de los vídeos disponibles.
+El manifiesto distingue archivos faltantes y vídeos no disponibles; no fabrica
+mirada ni vídeos si falta consentimiento o datos. Tras confirmación del servidor,
+el menú permite limpiar los datos locales de ese participante, con confirmación,
+sin borrar otros participantes ni los archivos del servidor.
+
+```bash
+venv/bin/python scripts/resumen_evaluacion.py
+# Opcional: exclusiones, calidad y tarea
+venv/bin/python scripts/resumen_evaluacion.py --excluir P03 P07 --solo-calibracion-ok --tarea 3
+# Regresiones automáticas, con captura/cámara simuladas
+venv/bin/python tests/run_evaluation_regressions.py
+```
+
+Los tres resúmenes CSV admiten N participantes y sesiones repetidas. Los intervalos
+bootstrap remuestrean medias por participante, no intentos correlacionados; con
+menos de cinco participantes se marcan como poco fiables. Los atípicos se marcan,
+no se eliminan. La mirada con calibración baja/desconocida no entra al agregado AOI.
+
+**Límites y privacidad:** la webcam no garantiza precisión por casilla. El vídeo de
+pestaña **no está anonimizado**: conserva consultas, textos y cualquier dato visible;
+no incluye audio ni la imagen de webcam. Los datos se almacenan solo localmente,
+en este navegador (localStorage/IndexedDB) y, al guardar, en el disco del servidor
+loopback: no hay nube ni respaldo remoto. Protege el equipo y acuerda conservación
+y eliminación. No se implementaron la ventana de moderador BroadcastChannel ni el
+mapa agregado entre participantes (ambos opcionales).
+
 ### Evaluación integrada: Fitts, KLM y KLM-Fitts
 
 **Mejoras de revisión:** las consultas sincronizan tablero previo a la jugada,
@@ -155,7 +205,7 @@ venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port 8765
 1. Abre `http://127.0.0.1:8765/?game=entrevista&eyetrack=1&pid=TEST&debug=1&aoi=1`. Cambia `TEST` por un identificador anónimo de participante.
 2. Acepta el consentimiento y permite la cámara en el navegador. Usa luz frontal y mantén la cabeza centrada.
 3. Mira cada uno de los nueve puntos, espera a que aparezca **Listo** (un segundo) y haz cinco clics **sobre el punto**, separados al menos 0,4 segundos. Los clics prematuros, demasiado rápidos o fuera del punto no cuentan. La vista previa permanece oculta y no intercepta clics. La recalibración usa el mismo procedimiento y admite hasta tres intentos por sesión.
-4. Durante la validación, mira los cinco puntos tres segundos cada uno sin hacer clic: el primer segundo es de adaptación y solo los dos siguientes se miden. Si la calidad es baja, se muestra el error y la cantidad de muestras de cada punto; puedes recalibrar o continuar con esa advertencia. El umbral sigue siendo el 15 % de la diagonal de la ventana: no se aumentó para ocultar errores.
+4. Durante la validación, mira los cinco puntos tres segundos cada uno sin hacer clic: el primer segundo es de adaptación y solo los dos siguientes se miden. Si la calidad es baja, se muestra el error y la cantidad de muestras de cada punto; puedes recalibrar o continuar con esa advertencia. El umbral orientativo es el 5 % de la diagonal de la ventana, con máximo de 100 px. No garantiza precisión por casilla.
 5. Usa la interfaz y descarga la sesión JSON y las muestras CSV desde **Eye tracking**, antes de cerrar o recargar.
 6. Pulsa **Detener cámara / seguimiento** al terminar; detén el servidor con `Ctrl+C` en la terminal.
 
