@@ -495,7 +495,7 @@ function zoomAt(k, cx, cy) {
 }
 let anim = 0;
 function animateTo(target) {
-  cancelAnimationFrame(anim);
+  stopPan(); cancelAnimationFrame(anim);
   if (reduced) { Object.assign(view, target); applyView(); return; }
   const from = {...view}, t0 = performance.now(), dur = 420;
   const step = t => {
@@ -505,6 +505,50 @@ function animateTo(target) {
     if (p < 1) anim = requestAnimationFrame(step);
   };
   anim = requestAnimationFrame(step);
+}
+/* Desplazar con el teclado: W A S D o Mayús + flechas. Las flechas solas siguen siendo del tablero. */
+const PAN = {w:[0, 1], a:[1, 0], s:[0, -1], d:[-1, 0]}, PAN_ARROWS = {ArrowUp:PAN.w, ArrowLeft:PAN.a, ArrowDown:PAN.s, ArrowRight:PAN.d};
+const PAN_SPEED = 900, PAN_STEP = 90;  // px/s mientras se mantiene la tecla; px por pulsación con movimiento reducido
+const held = new Map();
+let panFrame = 0;
+function panKey(e) { return e.shiftKey && PAN_ARROWS[e.key] || PAN[e.key.toLowerCase()]; }
+function stopPan() { held.clear(); cancelAnimationFrame(panFrame); panFrame = 0; }
+function panBy(dx, dy) { view.x += dx; view.y += dy; applyView(); }
+function startPan(code, dir, repeat) {
+  if (reduced) { cancelAnimationFrame(anim); return panBy(dir[0] * PAN_STEP, dir[1] * PAN_STEP); }
+  if (repeat) return;
+  cancelAnimationFrame(anim); held.set(code, dir);
+  if (panFrame) return;
+  let last = performance.now();
+  const step = t => {
+    const d = Math.min(50, Math.max(0, t - last)) / 1000 * PAN_SPEED; last = t;
+    let x = 0, y = 0; held.forEach(v => { x += v[0]; y += v[1]; });
+    const n = Math.hypot(x, y) || 1;  // en diagonal, la misma velocidad
+    panBy(x / n * d, y / n * d);
+    panFrame = requestAnimationFrame(step);
+  };
+  panFrame = requestAnimationFrame(step);
+}
+document.addEventListener('keyup', e => { if (held.delete(e.code) && !held.size) stopPan(); });
+addEventListener('blur', stopPan);
+
+/* Rueda y panel táctil llegan por el mismo evento. La rueda da pasos grandes y enteros, solo en vertical; el panel,
+ * valores pequeños o en diagonal. Se decide al empezar el gesto para que no cambie a mitad. */
+let wheelGesture = {t:-Infinity, touchpad:false};
+function isTouchpad(e) {
+  const same = e.timeStamp - wheelGesture.t < 200;
+  wheelGesture.t = e.timeStamp;
+  if (!same) wheelGesture.touchpad = e.deltaMode === 0 && (e.deltaX !== 0 && !e.shiftKey || Math.abs(e.deltaY) < 50 || !Number.isInteger(e.wheelDeltaY / 120));
+  return wheelGesture.touchpad;
+}
+function onWheel(e) {
+  e.preventDefault(); cancelAnimationFrame(anim);
+  const r = viewport.getBoundingClientRect(), unit = e.deltaMode ? 33 : 1, dx = e.deltaX * unit, dy = e.deltaY * unit;
+  const zoom = f => zoomAt(view.k * Math.exp(f), e.clientX - r.left, e.clientY - r.top);
+  // Pellizcar llega como Ctrl + rueda, con valores pequeños; el límite evita saltos con una rueda de verdad.
+  if (e.ctrlKey) return zoom(-Math.max(-25, Math.min(25, dy)) * .01);
+  if (isTouchpad(e)) return panBy(-dx, -dy);
+  e.shiftKey ? panBy(-(dx || dy), 0) : zoom(-dy * .0015);
 }
 const READABLE = .62;  // por debajo de este zoom el texto de los nodos no se lee
 function viewFor(r, maxK = 1, minK = .25) {
@@ -697,6 +741,9 @@ document.addEventListener('keydown', e => {
     return select(null);
   }
   if (typing || e.ctrlKey || e.metaKey || e.altKey || $('resetDialog').open || !$('helpModal').hidden) return;
+  const pan = panKey(e);
+  if (pan) { e.preventDefault(); return startPan(e.code, pan, e.repeat); }
+  if (held.has(e.code)) return;  // se soltó Mayús antes que la flecha: no cambia de jugada
   const navKey = {ArrowLeft:'prev', ArrowRight:'next', Home:'first', End:'last'}[e.key];
   if (navKey) { const n = activeNav(); if (n) { e.preventDefault(); n.act(navKey); } return; }
   if (e.key === '/') { e.preventDefault(); $('queryInput').focus(); }
@@ -710,12 +757,8 @@ document.addEventListener('keydown', e => {
 
 /* ---------- Interacción con el lienzo ---------- */
 viewport.addEventListener('scroll', () => { viewport.scrollTop = 0; viewport.scrollLeft = 0; });
-viewport.addEventListener('wheel', e => {
-  e.preventDefault(); cancelAnimationFrame(anim);
-  const r = viewport.getBoundingClientRect();
-  if (e.ctrlKey || Math.abs(e.deltaY) >= Math.abs(e.deltaX) && !e.shiftKey) zoomAt(view.k * Math.exp(-e.deltaY * .0015), e.clientX - r.left, e.clientY - r.top);
-  else { view.x -= e.deltaX || e.deltaY; applyView(); }
-}, {passive:false});
+// En toda la zona del lienzo, también sobre la vista general: ahí pellizcar ampliaría la página entera.
+viewport.parentElement.addEventListener('wheel', onWheel, {passive:false});
 let draggedNode = null, press = {x:0, y:0};
 viewport.addEventListener('pointerdown', e => {
   if (e.button !== 0) return;

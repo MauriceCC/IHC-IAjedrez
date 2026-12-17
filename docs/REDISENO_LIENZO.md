@@ -49,7 +49,7 @@ Alternativa 1, Alternativa 2 y Comparar alternativas.
 
 - **Índice lateral**: grupo «Perdiste el caballo ♘» con Desenlace, En qué te equivocaste, Resumen, Alternativa 1, Alternativa 2 y Comparar
   alternativas. Lo pendiente aparece atenuado con la consulta que lo genera. Abajo, **Lista de jugadas** (L) abre la lista completa con un tablero para explorar libremente.
-- **Lienzo** (centro): vacío al inicio; se arrastra para moverse, rueda para acercar, «Ver todo» (F).
+- **Lienzo** (centro): vacío al inicio; se arrastra para moverse, rueda para acercar, «Ver todo» (F). Con panel táctil, dos dedos para moverse y pellizcar para acercar; con teclado, W A S D.
 - **Vista general** (abajo a la derecha): minimapa con el rectángulo de la vista; se puede pulsar o arrastrar.
 - **Consulta** (abajo): cuadro de texto y recuadro de consultas sugeridas numeradas (la siguiente resaltada).
 
@@ -117,5 +117,8 @@ El historial de partidas comparte la interfaz del lienzo: `static/home.html` car
 
 ## Atajos
 
-← → Inicio Fin (tablero seleccionado o lista de jugadas) · Tab (pasar entre nodos) · / (escribir) · L (lista) · F (ver todo) ·
+← → Inicio Fin (tablero seleccionado o lista de jugadas) · W A S D o Mayús+flechas (moverse por el lienzo) · Tab (pasar entre nodos) · / (escribir) · L (lista) · F (ver todo) ·
 + − (zoom) · ? (ayuda), O (ordenar) · Esc (cerrar) · Mayús+Supr (reiniciar el lienzo).
+
+El navegador no dice si un gesto viene de una rueda o de un panel táctil: `isTouchpad` lo deduce de los valores del primer
+evento. Una rueda de alta resolución puede confundirse con un panel y desplazar en vez de acercar; Ctrl+rueda siempre acerca.
