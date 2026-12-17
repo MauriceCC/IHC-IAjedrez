@@ -47,7 +47,7 @@ Alternativa 1, Alternativa 2 y Comparar alternativas.
 
 ## Distribución
 
-- **Índice lateral**: grupo «Perdió ♘» con Desenlace, Antes (el error), Resumen, Alternativa 1, Alternativa 2 y Comparar
+- **Índice lateral**: grupo «Perdiste el caballo ♘» con Desenlace, En qué te equivocaste, Resumen, Alternativa 1, Alternativa 2 y Comparar
   alternativas. Lo pendiente aparece atenuado con la consulta que lo genera. Abajo, **Lista de jugadas** (L) abre la lista completa con un tablero para explorar libremente.
 - **Lienzo** (centro): vacío al inicio; se arrastra para moverse, rueda para acercar, «Ver todo» (F).
 - **Vista general** (abajo a la derecha): minimapa con el rectángulo de la vista; se puede pulsar o arrastrar.
@@ -59,13 +59,44 @@ Alternativa 1, Alternativa 2 y Comparar alternativas.
 |---|---|
 | Nodos como unidades interactivas con historia local (← →) | Tableros de Desenlace y Alternativas con su propia navegación y atajos. |
 | Rastro de exploración en el lienzo (escala macro) | Nodos enlazados como lista/línea de tiempo y ramas «alternativa 1/2». |
-| Mostrar cómo el prompt da forma al resultado (D2) | Cada nodo indica «↳ Consulta N: «…»» que lo generó. |
+| Mostrar cómo el prompt da forma al resultado (D2) | El título de cada marco muestra «Consulta N» y el texto que lo generó (una vez por marco, no en cada nodo). |
 | Atributos semánticos (Palette) | Etiquetas en los nodos: pieza, jugada y motivo (p. ej. «Casilla controlada»). |
 | Template con huecos variables | Consulta 1 con el hueco de la pieza sugerido por la IA. |
 | Trazabilidad a varias escalas (D3) | Índice (cronológico), vista general (espacial) y nodos contraíbles (–). |
-| Historias no lineales reutilizables (D4) | El lienzo se conserva en `localStorage` (`iajedrez:lienzo:v1`); el atajo Ctrl+Alt+R lo borra. |
+| Historias no lineales reutilizables (D4) | El lienzo se conserva en `localStorage` (`iajedrez:lienzo:v1`); el atajo Mayús+Supr lo borra y se puede deshacer. |
+
+## Reglas de diseño aplicadas
+
+Basadas en los resúmenes de `docs/sumup`. `tests/test_lienzo_design.js` protege las medibles.
+
+| Cap. | Regla | En el lienzo |
+|---|---|---|
+| 1 | Consistencia, sin ambigüedad | Todos los tableros indican «Antes» o la jugada; «Ventaja» sustituye a «Eval.» y «Stockfish +1,74», con su explicación al pasar el ratón. |
+| 2 | Similitud y proximidad | Etiqueta = dato (gris, plana); botón = acción (azul, con borde). Consultas alineadas en columnas, sin caja alrededor. |
+| 3 | Jerarquía | Marcos y nodos usan encabezados reales (`h2`, `h3`). |
+| 4 | Color redundante y contraste | Rojo solo para errores y amenazas. Flechas con trazo distinto (continuo, rayas, puntos), «!» y «✓» en la vista general. Contraste mínimo 4,5:1 en todos los modos. En las comparaciones se resalta la columna recomendada, no la fila del veredicto. |
+| 5 | Avisos donde se mira | Avisos junto a la consulta, con icono cuando falta un paso; no los tapa la lista de jugadas. |
+| 6 | Leer poco y bien | Texto de 12 px o más, sin mayúsculas sostenidas, textos iniciales recortados. |
+| 7 | Una acción dominante | El botón de enviar solo se destaca cuando hay texto; si no, destaca la consulta siguiente. |
+| 8 | Hecho, pendiente y progreso | ✓ en lo hecho, borde discontinuo en lo bloqueado (al pulsarlo explica qué falta) y «1 de 3» mientras responde. |
+| 9 | Reconocer, no recordar | Leyenda de flechas en cada tablero de análisis, solo con lo que aparece en él. |
+
+### Modos de visualización
+
+Botón **◐ Visualización** (`static/lienzo-display.js`); se combinan entre sí y se recuerdan en el navegador.
+
+| Modo | Para | Qué hace |
+|---|---|---|
+| Tema: como el sistema, claro, oscuro | Poca luz, preferencia | En oscuro los colores con significado se aclaran: nada de rojo, azul o violeta oscuros sobre fondo oscuro. |
+| Colores para daltonismo | Deuteranopía, protanopía | Azul = bien, naranja = error; nunca rojo contra verde. |
+| Contraste alto | Baja visión, reflejos, proyector | Texto principal 7:1 o más y bordes marcados. Se activa solo si el sistema lo pide. |
+| Texto grande | Baja visión | Interfaz un 20 % mayor y nodos más cercanos. |
+
+Sin activar nada, ningún dato depende solo del color: los errores llevan «!», las imprecisiones ▲ y lo correcto ✓;
+la amenaza es una flecha más gruesa, la siguiente jugada va a rayas y la oportunidad a puntos. También se respeta el
+contraste forzado de Windows.
 
 ## Atajos
 
 ← → Inicio Fin (tablero seleccionado o lista de jugadas) · Tab (pasar entre nodos) · / (escribir) · L (lista) · F (ver todo) ·
-+ − (zoom) · ? (ayuda) · Esc (cerrar) · Ctrl+Alt+R (reiniciar el lienzo).
++ − (zoom) · ? (ayuda) · Esc (cerrar) · Mayús+Supr (reiniciar el lienzo).

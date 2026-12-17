@@ -2,7 +2,7 @@
 
 Abre `/lienzo?evaluation=1`. Sin ese parámetro no se cargan las herramientas de
 evaluación. No hay botones de evaluación ni atajos del moderador en la ayuda del
-participante, salvo **Ctrl+Alt+R** (reiniciar el lienzo), que sí figura en «Atajos». Los atajos no son una barrera de seguridad: quien los conozca puede
+participante, salvo **Mayús+Supr** (reiniciar el lienzo), que sí figura en «Atajos». Los atajos no son una barrera de seguridad: quien los conozca puede
 abrir el panel en ese equipo.
 
 ## Preparación
@@ -36,11 +36,15 @@ abrir el panel en ese equipo.
 | A | Abandonado |
 | Y | Registrar una ayuda durante la tarea |
 | P | Pausar/reanudar manualmente |
-| R | Reiniciar la simulación: vacía el lienzo y vuelve al estado inicial |
 
-**Ctrl+Alt+R** funciona también sin `?evaluation=1`. No pide confirmación ni muestra
-avisos, no borra las evaluaciones guardadas y no detiene una tarea en curso. Se
-ignora mientras se genera una respuesta.
+**Mayús+Supr** reinicia el lienzo, también sin `?evaluation=1`. Muestra un aviso con
+**Deshacer** durante 12 segundos; no borra las evaluaciones guardadas ni detiene una
+tarea en curso. Ctrl+Alt+R también vale, salvo que otro programa la reserve (NVIDIA
+Overlay lo hace). El reinicio y el «Deshacer» quedan registrados en la sesión.
+
+**Visualización** (◐): el tema sigue al sistema operativo. Antes de cada sesión elige
+«Claro» u «Oscuro» para que todos los participantes vean lo mismo; los cambios quedan
+registrados como `visualizacion_cambiada` y los mapas conservan el aspecto visto.
 
 Primero **E**, después la calificación. El tiempo que tardes en calificar no se
 suma a la tarea. No hay notificaciones, cronómetros ni puntos visibles durante

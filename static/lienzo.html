@@ -5,23 +5,38 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <title>IAjedrez — Lienzo de análisis</title>
-<link rel="stylesheet" href="/static/lienzo.css?v=3">
+<script src="/static/lienzo-display.js?v=1"></script>
+<link rel="stylesheet" href="/static/lienzo.css?v=5">
 </head>
 <body>
 <header class="topbar">
   <div class="brand"><span class="logo" aria-hidden="true">♞</span><h1>IAjedrez <span class="brand-sub">· Lienzo de análisis</span></h1></div>
   <div class="game-chip" id="gameChip" title="Partida analizada"></div>
   <div class="top-actions">
+    <button class="text-btn" id="displayBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="displayPanel"><span aria-hidden="true">◐</span> Visualización</button>
     <button class="text-btn" id="helpBtn" type="button" aria-haspopup="dialog">Atajos <kbd>?</kbd></button>
     <a class="text-btn" href="/" title="Volver al historial de partidas">← Historial</a>
   </div>
 </header>
 
+<section class="display-panel" id="displayPanel" aria-labelledby="displayTitle" hidden>
+  <h2 id="displayTitle">Visualización</h2>
+  <fieldset>
+    <legend>Tema</legend>
+    <label><input type="radio" name="theme" value="auto"> Como el sistema</label>
+    <label><input type="radio" name="theme" value="light"> Claro</label>
+    <label><input type="radio" name="theme" value="dark"> Oscuro</label>
+  </fieldset>
+  <label><input type="checkbox" data-flag="cvd"><span>Colores para daltonismo<small>Azul y naranja en lugar de verde y rojo.</small></span></label>
+  <label><input type="checkbox" data-flag="contrast"><span>Contraste alto<small>Para baja visión, reflejos o proyector.</small></span></label>
+  <label><input type="checkbox" data-flag="big"><span>Texto grande<small>Agranda los textos y acerca más los nodos.</small></span></label>
+</section>
+
 <div class="app">
   <aside class="index" aria-label="Índice del análisis">
     <div class="index-head">
       <h2>Índice</h2>
-      <span class="subtle" id="indexCount">0 secciones</span>
+      <span class="subtle" id="indexCount">sin consultas</span>
     </div>
     <nav class="index-scroll" id="indexNav"></nav>
     <button class="moves-btn" id="movesBtn" type="button" aria-haspopup="dialog">
@@ -38,8 +53,8 @@
         <div class="empty-card">
           <div class="empty-icon" aria-hidden="true">♘</div>
           <h2>Tu lienzo está vacío</h2>
-          <p>Cada consulta añade nodos aquí, enlazados como una línea de tiempo de tu partida. Empieza contando qué perdiste.</p>
-          <p class="empty-arrow" aria-hidden="true">↓ consultas sugeridas abajo</p>
+          <p>Empieza contando qué pieza perdiste.</p>
+          <p class="empty-arrow" aria-hidden="true">↓ Pulsa la consulta 1</p>
         </div>
       </div>
     </div>
@@ -98,18 +113,19 @@
       <dt><kbd>L</kbd></dt><dd>Abrir o cerrar la lista de jugadas</dd>
       <dt><kbd>F</kbd></dt><dd>Ver todo el lienzo</dd>
       <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Acercar / alejar</dd>
+      <dt><kbd>?</kbd></dt><dd>Abrir esta ayuda</dd>
       <dt><kbd>Esc</kbd></dt><dd>Cerrar paneles</dd>
-      <dt><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>R</kbd></dt><dd>Reiniciar el lienzo (borra tus consultas, sin confirmar)</dd>
+      <dt><kbd>Mayús</kbd> <kbd>Supr</kbd></dt><dd>Reiniciar el lienzo (se puede deshacer)</dd>
     </dl>
-    <p class="subtle">En el lienzo: arrastra el fondo para moverte, arrastra la cabecera de un nodo para reubicarlo y usa la rueda para acercar.</p>
-    <button type="button" class="primary" id="helpClose">Entendido</button>
+    <p class="subtle">Con el ratón: arrastra el fondo para moverte, haz clic en un nodo para acercarlo y arrastra su cabecera para moverlo.</p>
+    <button type="button" class="primary" id="helpClose">Cerrar atajos</button>
   </div>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="/static/lienzo-data.js?v=2"></script>
-<script src="/static/lienzo.js?v=3"></script>
-<script src="/static/evaluation-bootstrap.js?v=lienzo-moderator-4"></script>
+<script src="/static/lienzo.js?v=5"></script>
+<script src="/static/evaluation-bootstrap.js?v=lienzo-moderator-5"></script>
 </body>
 </html>
