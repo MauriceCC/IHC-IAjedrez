@@ -60,8 +60,26 @@ def describe(board):
                 check=board.is_check(), result=outcome.result() if outcome else None)
 
 
+CANVAS_GAMES = {"entrevista"}  # partidas con lienzo de análisis preparado
+
+
 @app.get("/")
 def index(game: str | None = None):
+    """Inicio con el historial. Timmy-t (entrevista) abre el lienzo; las demás, el análisis anterior."""
+    page = "static/home.html" if not game else (
+        "static/lienzo.html" if game in CANVAS_GAMES else "IAjedrez_prototipo_interactivo.html")
+    return FileResponse(ROOT / page, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/lienzo")
+def lienzo():
+    """Rediseño: lienzo de análisis con consultas simuladas (partida de Timmy-t)."""
+    return FileResponse(ROOT / "static/lienzo.html", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/anterior")
+def previous_interface(game: str | None = None):
+    """Análisis de tres columnas anterior (también para Timmy-t, con ?game=entrevista)."""
     return FileResponse(ROOT / ("IAjedrez_prototipo_interactivo.html" if game else "static/home.html"),
                         headers={"Cache-Control": "no-store"})
 

@@ -17,3 +17,5 @@
 .input-box .input-note{font-size:12.5px;color:#56657a}
 #status{font-size:13px;color:#a8222f;font-weight:600}
 .primary:hover{background:#1445a6}
+
+#lienzo-link{display:block;margin-top:8px;padding:11px 12px;border:1px dashed #9db8e6;border-radius:10px;color:#174cac;font-weight:600;text-decoration:none;text-align:center}#lienzo-link:hover{background:#edf4ff}

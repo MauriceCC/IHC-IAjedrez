@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>IAjedrez — Lienzo de análisis</title>
+<link rel="stylesheet" href="/static/lienzo.css?v=1">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo" aria-hidden="true">♞</span><h1>IAjedrez <span class="brand-sub">· Lienzo de análisis</span></h1></div>
+  <div class="game-chip" id="gameChip" title="Partida analizada"></div>
+  <div class="top-actions">
+    <button class="text-btn" id="helpBtn" type="button" aria-haspopup="dialog">Atajos <kbd>?</kbd></button>
+    <button class="text-btn" id="resetBtn" type="button">Reiniciar lienzo</button>
+    <a class="text-btn" href="/" title="Volver al historial de partidas">← Historial</a><a class="text-btn" href="/anterior?game=entrevista" title="Esta partida en el análisis de tres columnas anterior">Interfaz anterior</a>
+  </div>
+</header>
+
+<div class="app">
+  <aside class="index" aria-label="Índice del análisis">
+    <div class="index-head">
+      <h2>Índice</h2>
+      <span class="subtle" id="indexCount">0 secciones</span>
+    </div>
+    <nav class="index-scroll" id="indexNav"></nav>
+    <button class="moves-btn" id="movesBtn" type="button" aria-haspopup="dialog">
+      <span aria-hidden="true">☰</span> Lista de jugadas <kbd>L</kbd>
+    </button>
+  </aside>
+
+  <main class="stage">
+    <div class="viewport" id="viewport" tabindex="-1" aria-label="Lienzo de análisis. Arrastra para moverte, rueda para acercar.">
+      <div class="world" id="world">
+        <svg class="edges" id="edges" aria-hidden="true"></svg>
+      </div>
+      <div class="empty" id="empty">
+        <div class="empty-card">
+          <div class="empty-icon" aria-hidden="true">♘</div>
+          <h2>Tu lienzo está vacío</h2>
+          <p>Cada consulta añade nodos aquí, enlazados como una línea de tiempo de tu partida. Empieza contando qué perdiste.</p>
+          <p class="empty-arrow" aria-hidden="true">↓ consultas sugeridas abajo</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="zoom-bar" role="toolbar" aria-label="Vista del lienzo">
+      <button type="button" id="zoomOut" title="Alejar (−)">−</button>
+      <span id="zoomLabel">100%</span>
+      <button type="button" id="zoomIn" title="Acercar (+)">+</button>
+      <button type="button" id="fitBtn" title="Ver todo (F)">Ver todo</button>
+    </div>
+
+    <div class="minimap" id="minimap" aria-label="Vista general del lienzo">
+      <div class="minimap-title">Vista general</div>
+      <div class="minimap-body" id="minimapBody"><div class="minimap-view" id="minimapView"></div></div>
+    </div>
+
+    <div class="ai-status" id="aiStatus" role="status" aria-live="polite" hidden></div>
+  </main>
+</div>
+
+<footer class="query">
+  <form class="query-bar" id="queryForm" autocomplete="off">
+    <label for="queryInput">Tu consulta:</label>
+    <div class="query-input-wrap">
+      <input id="queryInput" type="text" placeholder="Escribe tu pregunta sobre la partida…  (pulsa / para escribir)" aria-autocomplete="list" aria-controls="autocomplete">
+      <ul class="autocomplete" id="autocomplete" role="listbox" hidden></ul>
+    </div>
+    <button class="send" type="submit" aria-label="Enviar consulta">→</button>
+  </form>
+  <div class="prompts" aria-label="Consultas sugeridas">
+    <span class="prompts-label">Consultas sugeridas</span>
+    <div class="prompt-list" id="promptList"></div>
+  </div>
+</footer>
+
+<div class="drawer" id="movesDrawer" role="dialog" aria-modal="false" aria-labelledby="movesTitle" hidden>
+  <div class="drawer-head">
+    <h2 id="movesTitle">Lista de jugadas</h2>
+    <span class="subtle">Explora libremente · ← → Inicio Fin</span>
+    <button type="button" class="close" id="movesClose" aria-label="Cerrar lista de jugadas">×</button>
+  </div>
+  <div class="drawer-body">
+    <div class="drawer-board"></div>
+    <ol class="move-table" id="moveTable"></ol>
+  </div>
+</div>
+
+<div class="modal" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle" hidden>
+  <div class="modal-card">
+    <h2 id="helpTitle">Atajos de teclado</h2>
+    <dl class="keys">
+      <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Retroceder / avanzar en el tablero seleccionado</dd>
+      <dt><kbd>Inicio</kbd> <kbd>Fin</kbd></dt><dd>Primera / última jugada del tablero seleccionado</dd>
+      <dt><kbd>Tab</kbd></dt><dd>Pasar de un nodo a otro (los tableros con historia se seleccionan)</dd>
+      <dt><kbd>/</kbd></dt><dd>Escribir una consulta</dd>
+      <dt><kbd>L</kbd></dt><dd>Abrir o cerrar la lista de jugadas</dd>
+      <dt><kbd>F</kbd></dt><dd>Ver todo el lienzo</dd>
+      <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Acercar / alejar</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Cerrar paneles</dd>
+    </dl>
+    <p class="subtle">En el lienzo: arrastra el fondo para moverte, arrastra la cabecera de un nodo para reubicarlo y usa la rueda para acercar.</p>
+    <button type="button" class="primary" id="helpClose">Entendido</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="/static/lienzo-data.js?v=1"></script>
+<script src="/static/lienzo.js?v=1"></script>
+</body>
+</html>

@@ -32,7 +32,16 @@ def test_root_page_retains_approved_layout():
     response = client.get('/?game=mauricio')
     assert response.content == Path('IAjedrez_prototipo_interactivo.html').read_bytes()
     assert '/static/review.js' in response.text
+    assert client.get('/anterior?game=entrevista').content == response.content
+    assert client.get('/').content == Path('static/home.html').read_bytes()
     assert client.get('/demo').status_code == 200
+
+
+def test_timmy_game_opens_canvas_redesign():
+    for url in ('/?game=entrevista', '/lienzo'):
+        response = client.get(url)
+        assert response.content == Path('static/lienzo.html').read_bytes()
+    assert '/static/lienzo.js' in response.text
 
 
 @pytest.mark.parametrize('white,best,played,expected', [(True,100,-100,200),(False,-100,100,200),(True,100,110,0)])

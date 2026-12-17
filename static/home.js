@@ -43,10 +43,10 @@ document.querySelectorAll('[data-game]').forEach(button=>{decorate(button);butto
   const second='esta es la partida que jugue y necesito que me indiques los momentos en donde cometi errores clave. Paso a paso desde la apertura hasta el final del juego';
   byId('prompt').textContent=game.study_prompt ? game.study_prompt+'\n\n'+game.followups.map((q,i)=>'Consulta '+(i+2)+': '+q).join('\n\n') : button.dataset.game==='mauricio'?first+'\n\n'+game.pgn:game.pgn+'\n\n'+second;
   byId('chat-title').textContent=game.headers.White+' — '+game.headers.Black;
-  byId('open-analysis').href='/?game='+button.dataset.game;
+  const canvas=button.dataset.game==='entrevista';byId('open-analysis').href=canvas?'/lienzo':'/anterior?game='+button.dataset.game;
   const errors=game.report?game.report.ranking.filter(r=>r.priority>=50):[];
   const done=errors.filter(r=>storedReviewed(button.dataset.game).includes(r.ply)).length;
-  byId('open-analysis').textContent=done&&done<errors.length?`Continuar la revisión (${done}/${errors.length}) →`:'Abrir el análisis de la partida →';
+  byId('open-analysis').textContent=canvas?'Abrir el lienzo de análisis →':done&&done<errors.length?`Continuar la revisión (${done}/${errors.length}) →`:'Abrir el análisis de la partida →';
   byId('welcome').hidden=true;byId('conversation').hidden=false;byId('status').textContent='';
   document.querySelector('main').scrollTop=0;
  }catch(error){if(request===selection)byId('status').textContent='⚠ '+error.message;}
