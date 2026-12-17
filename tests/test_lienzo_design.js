@@ -65,3 +65,10 @@ test('«Texto grande» alcanza a los textos del lienzo', () => {
   }
   assert.ok(+palette(['big']).fn >= 1.2);
 });
+
+test('«← Historial» va a la izquierda, separado de las herramientas del lienzo', () => {
+  const html = fs.readFileSync(require.resolve('../static/lienzo.html'), 'utf8');
+  assert.ok(html.indexOf('id="historyLink"') < html.indexOf('class="brand"'));
+  const tools = html.slice(html.indexOf('class="top-actions"'), html.indexOf('</header>'));
+  assert.doesNotMatch(tools, /href="\/"/);
+});

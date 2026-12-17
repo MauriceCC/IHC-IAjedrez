@@ -47,6 +47,7 @@ Alternativa 1, Alternativa 2 y Comparar alternativas.
 
 ## Distribución
 
+- **Barra superior**: «← Historial» a la izquierda (volver), y a la derecha solo las herramientas del lienzo. El logo también lleva al historial.
 - **Índice lateral**: grupo «Perdiste el caballo ♘» con Desenlace, En qué te equivocaste, Resumen, Alternativa 1, Alternativa 2 y Comparar
   alternativas. Cada parte aparece cuando su consulta la genera; lo que falta no se anuncia. Abajo, **Lista de jugadas** (L) abre la lista completa con un tablero para explorar libremente.
 - **Lienzo** (centro): vacío al inicio; se arrastra para moverse, «Ver todo» (F). Con panel táctil, deslizar dos dedos mueve, separarlos acerca y juntarlos aleja; con ratón, la rueda mueve y Ctrl+rueda acerca; con teclado, W A S D.

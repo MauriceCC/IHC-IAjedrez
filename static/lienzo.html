@@ -6,17 +6,17 @@
 <link rel="icon" href="data:,">
 <title>IAjedrez — Lienzo de análisis</title>
 <script src="/static/lienzo-display.js?v=3"></script>
-<link rel="stylesheet" href="/static/lienzo.css?v=10">
+<link rel="stylesheet" href="/static/lienzo.css?v=11">
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="logo" aria-hidden="true">♞</span><h1>IAjedrez <span class="brand-sub">· Lienzo de análisis</span></h1></div>
+  <a class="text-btn" id="historyLink" href="/" title="Volver al historial de partidas"><span aria-hidden="true">←</span> Historial</a>
+  <div class="brand"><a class="logo" href="/" aria-label="IAjedrez: ir al historial de partidas" title="Ir al historial de partidas">♞</a><h1>IAjedrez <span class="brand-sub">· Lienzo de análisis</span></h1></div>
   <div class="game-chip" id="gameChip" title="Partida analizada"></div>
   <div class="top-actions">
     <button class="text-btn" id="tidyBtn" type="button" title="Devolver cada nodo a su sitio (O)"><span aria-hidden="true">▦</span> Ordenar</button>
     <button class="text-btn" id="displayBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="displayPanel"><span aria-hidden="true">◐</span> Visualización</button>
     <button class="text-btn" id="helpBtn" type="button" aria-haspopup="dialog" title="Ver los atajos (Mayús + ?)">Atajos <span class="btn-keys"><kbd>Mayús</kbd> <kbd>?</kbd></span></button>
-    <a class="text-btn" href="/" title="Volver al historial de partidas">← Historial</a>
   </div>
 </header>
 

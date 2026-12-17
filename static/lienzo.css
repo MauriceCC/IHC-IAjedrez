@@ -37,7 +37,7 @@ html,body{height:100%}
 /* Deslizar dos dedos hacia un lado no debe volver a la página anterior */
 html:has(#viewport){overscroll-behavior:none}
 html{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);background:var(--page)}
-body{margin:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+body{margin:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
 button,input{font:inherit;color:inherit}button{cursor:pointer}
 button:focus-visible,a:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 kbd{font:600 calc(12px*var(--fs)) ui-monospace,Consolas,monospace;border:1px solid var(--line-strong);border-bottom-width:2px;border-radius:5px;padding:1px 5px;background:var(--card);color:var(--ink2)}
@@ -49,6 +49,8 @@ kbd{font:600 calc(12px*var(--fs)) ui-monospace,Consolas,monospace;border:1px sol
 .topbar{height:56px;background:var(--nav);color:#fff;display:flex;align-items:center;gap:16px;padding:0 20px}
 .brand{display:flex;align-items:center;gap:11px}
 .logo{width:34px;height:34px;display:grid;place-items:center;background:var(--nav-soft);border:1px solid var(--nav-line);border-radius:10px;font:23px Georgia,serif}
+a.logo{color:inherit;text-decoration:none}a.logo:hover{background:#ffffff38}
+#historyLink,.brand,.top-actions{flex:none}
 .brand h1{font-size:calc(16px*var(--fs));margin:0;font-weight:750;letter-spacing:-.02em;white-space:nowrap}
 .brand-sub{font-weight:500;color:var(--nav-ink)}
 .game-chip{font-size:calc(13px*var(--fs));color:var(--nav-ink);background:var(--nav-soft);border:1px solid var(--nav-line);border-radius:999px;padding:5px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
