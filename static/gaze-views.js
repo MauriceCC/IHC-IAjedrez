@@ -13,9 +13,9 @@
  function viewport(){return {width:innerWidth,height:innerHeight,dpr:devicePixelRatio,scale:root.visualViewport?.scale||1,offsetLeft:root.visualViewport?.offsetLeft||0,offsetTop:root.visualViewport?.offsetTop||0,visualWidth:root.visualViewport?.width||innerWidth,visualHeight:root.visualViewport?.height||innerHeight};}
  function hiddenUI(){return !!document.querySelector('.et-cal,.et-overlay,[data-evaluation-ui][open]:not(#evaluation-hub)');}
  function css(){let result='';for(const sheet of document.styleSheets){try{result+=[...sheet.cssRules].filter(r=>![3,5].includes(r.type)).map(r=>r.cssText).join('\n');}catch{}}return result.replace(/url\(\s*(['"]?)(.*?)\1\s*\)/gi,(all,q,url)=>url.startsWith('#')||url.startsWith('data:')?all:'none');}
- function scrollState(){return {document:{x:scrollX,y:scrollY},containers:['.tree-scroll','#results','.layout'].map(selector=>{const el=document.querySelector(selector);return el?{selector,left:el.scrollLeft,top:el.scrollTop,width:el.clientWidth,height:el.clientHeight,scrollWidth:el.scrollWidth,scrollHeight:el.scrollHeight}:null;}).filter(Boolean)};}
+  function scrollState(){return {document:{x:scrollX,y:scrollY},containers:['.tree-scroll','#results','.layout','#indexNav','#movesDrawer .drawer-body'].map(selector=>{const el=document.querySelector(selector);return el?{selector,left:el.scrollLeft,top:el.scrollTop,width:el.clientWidth,height:el.clientHeight,scrollWidth:el.scrollWidth,scrollHeight:el.scrollHeight}:null;}).filter(Boolean)};}
  function regions(){
-   return [['lista','.tree-scroll'],['tablero','#board'],['respuesta','#results'],['entrada','#ask-form'],['contadores','#progress'],['barra','.board-controls'],['leyenda','#board-mode-hint'],['chips','.followup-suggestions']].flatMap(([name,selector])=>[...document.querySelectorAll(selector)].map(el=>{
+    return [['lista','.tree-scroll'],['tablero','#board'],['respuesta','#results'],['entrada','#ask-form'],['contadores','#progress'],['barra','.board-controls'],['leyenda','#board-mode-hint'],['chips','.followup-suggestions'],['lista','#indexNav'],['tablero','#world .board'],['respuesta','#world .node'],['entrada','#queryForm'],['barra','.zoom-bar'],['chips','#promptList']].flatMap(([name,selector])=>[...document.querySelectorAll(selector)].map(el=>{
     const box=bounds(el);
    let left=Math.max(0,box.left),top=Math.max(0,box.top),right=Math.min(innerWidth,box.right),bottom=Math.min(innerHeight,box.bottom);
    for(let parent=el.parentElement;parent;parent=parent.parentElement){const style=getComputedStyle(parent);if(/auto|scroll|hidden|clip/.test(style.overflow+style.overflowX+style.overflowY)){const r=bounds(parent);left=Math.max(left,r.left);top=Math.max(top,r.top);right=Math.min(right,r.right);bottom=Math.min(bottom,r.bottom);}}
@@ -67,7 +67,7 @@
     if(r.type==='attributes'&&r.attributeName==='class'){const chip=r.target.matches('.progress-chip');if(stableClasses(r.oldValue,chip)===stableClasses(r.target.getAttribute('class'),chip))return false;}
     return true;
    }))mark();});
-   for(const selector of ['#results','#tree','#board','#progress','#mode-bar','#composer-context']){const el=document.querySelector(selector);if(el)observer.observe(el,{subtree:true,childList:true,characterData:true,attributes:true,attributeOldValue:true});}
+    for(const selector of ['#results','#tree','#board','#progress','#mode-bar','#composer-context','#world','#indexNav','#promptList','#movesDrawer']){const el=document.querySelector(selector);if(el)observer.observe(el,{subtree:true,childList:true,characterData:true,attributes:true,attributeOldValue:true});}
   for(const type of ['scroll','input','change','toggle'])document.addEventListener(type,mark,options);
   for(const type of ['resize','blur'])window.addEventListener(type,mark,options);
   root.visualViewport?.addEventListener('resize',mark,options);

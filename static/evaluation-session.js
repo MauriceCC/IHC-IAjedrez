@@ -95,13 +95,14 @@
     const videoStop=api.recorder?.stop();if(activeRun)finishTask('incompleta');
     if(blockStart!==null&&session.methods.klm){const t=now();session.actions.push(tag({op:'R',t,start_t:blockStart,duration_ms:Math.max(0,t-blockStart),source:'review_controls',partial:true}));}
     blockStart=null;blocks.clear();root.EyeTracking?.stop();capture.stop();responseObserver.disconnect();api.gazeContext?.stop();ended=true;session.fin_t=now();session.status='finalizada';record('session_end');clearInterval(backupTimer);save();notify();
-    if(present)Promise.resolve(videoStop).then(()=>{if(session.recording?.chunk_count)return root.SessionReplay.open(session);if(session.eye?.gaze?.length)root.GazeHeatmap?.open(session);}).catch(error=>{console.error('No se pudo abrir la reproducción',error);if(session.eye?.gaze?.length)root.GazeHeatmap?.open(session);});
+     if(present)Promise.resolve(videoStop).then(()=>{if(session.recording?.chunk_count)return root.SessionReplay.open(session);if(session.eye?.gaze?.length)root.GazeHeatmap?.open(session);}).catch(error=>{console.error('No se pudo abrir la reproducción',error);if(session.eye?.gaze?.length)root.GazeHeatmap?.open(session);});
+     return videoStop;
    }
  function exportData(){save();return {...session,analysis:analyse(),clock:{unit:'unix_ms',source:'Date.now anchor + performance.now monotonic',inicio_t:session.inicio_t},protocol:{onset_idle_ms:180,min_path_px:3,max_release_pause_ms:350,min_mt_ms:60,max_mt_ms:5000,width:'central chord of rectangular target along approach',throughput:'arithmetic mean of ID / observed_MT_seconds; geometric ID; not ISO effective throughput',fit:{min_samples:12,min_distinct_ID_rounded_0_1:4,min_ID_span:1,min_R2:.5,requires_nonnegative_intercept:true,requires_positive_slope:true},klm_variant:'K+B; M/H declared, not inferred; P classic or frozen pre-task Fitts prediction'}};}
   function eyeState(enabled){session.methods.eye=enabled;record('eye_state',{enabled});notify();}
   async function newParticipant(pid){
    if(session.usability&&session.status==='activa')throw Error('Termina o abandona la sesión actual.');
-   if(session.usability&&!api.serverSaved)throw Error('Reintenta el guardado antes de cambiar de participante.');
+    if(session.usability&&session.usability.interface!=='lienzo'&&!api.serverSaved)throw Error('Reintenta el guardado antes de cambiar de participante.');
    if(document.getElementById('results')?.getAttribute('aria-busy')==='true')throw Error('Espera a que termine la respuesta.');
    if(session.status==='activa')close({present:false});
    if(session.recording)await api.recorder.stop();

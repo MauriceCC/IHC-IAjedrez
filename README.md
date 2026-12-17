@@ -2,6 +2,8 @@
 
 **Rediseño en lienzo (17 dic. 2026):** `/lienzo` implementa `Rediseño.pdf` con la partida de Timmy-t: consultas sugeridas abajo, lienzo de nodos enlazados (desenlace, errores, resumen, alternativas y comparación), índice lateral, vista general y lista de jugadas. Respuestas simuladas con el informe guardado de Stockfish. Ver [diseño y adaptación de DesignTrace](docs/REDISENO_LIENZO.md). El inicio (`/`) sigue siendo el historial: la partida de Timmy-t abre el lienzo y las de Mauricio y Gemini el análisis de tres columnas. El análisis anterior de cualquier partida sigue en `/anterior?game=entrevista|mauricio|gemini`.
 
+**Evaluación oculta del lienzo:** `/lienzo?evaluation=1`, panel del moderador con **Ctrl+Alt+U**; tareas manuales, participantes, mapa de calor y recorrido de mirada sin controles visibles durante la prueba. Grabación opcional de la pestaña con consentimiento y reproducción original, con mirada, con calor o combinada. Guardado local, descarga de vídeo y exportación JSON por separado. Ver [preparación y atajos](docs/EVALUACION_LIENZO.md).
+
 **Panel de explicaciones actualizado:** respuestas en una línea temporal semántica,
 sin tarjetas por frase ni «Paso N». **Profundizar** abre una consulta contextual
 bajo demanda; las ramas se pueden contraer y se restauran junto con los borradores

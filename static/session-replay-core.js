@@ -19,5 +19,6 @@
   return {total_samples:rows.length,valid_samples:valid,mapped_valid_samples:mapped,recorded_attention_ms:attention,invalid_reasons:reasons,main_invalid_reason:Object.entries(reasons).sort((a,b)=>b[1]-a[1])[0]?.[0]||null};
  }
  function viewTimeline(session){const known=new Set((session.gaze_views?.views||[]).map(v=>v.id)),out=[];for(const s of session.eye?.gaze||[]){if(s.session_id!==session.id||s.phase!=='evaluation')continue;const ms=wallToMedia(session.recording,s.t);if(ms===null||!known.has(s.view_id)||out.at(-1)?.view_id===s.view_id)continue;out.push({view_id:s.view_id,media_ms:ms});}return out;}
- return {mediaToWall,wallToMedia,project,lastIndex,gazeAt,trail,ranges,clampTime,heatPoints,mime,gazeDiagnostics,viewTimeline};
+  function layerPreset(mode){return {gaze:mode==='gaze'||mode==='combined',trail:false,global:mode==='heat'||mode==='combined',dynamic:false,cumulative:false,scanpath:mode==='scan',cursor:false,clicks:false,events:false};}
+  return {mediaToWall,wallToMedia,project,lastIndex,gazeAt,trail,ranges,clampTime,heatPoints,mime,gazeDiagnostics,viewTimeline,layerPreset};
 });

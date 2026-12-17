@@ -1,6 +1,13 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),R=require('../static/session-replay-core.js');
 const recording={segments:[{wall_start_t:1000,wall_end_t:2000,media_start_ms:0,media_end_ms:1000},{wall_start_t:5000,wall_end_t:6000,media_start_ms:1000,media_end_ms:2000}]};
+test('modos original, mirada, calor y combinado mantienen capas independientes',()=>{
+ assert.ok(Object.values(R.layerPreset('original')).every(v=>v===false));
+ assert.deepEqual(Object.entries(R.layerPreset('gaze')).filter(([,v])=>v).map(([k])=>k),['gaze']);
+ assert.deepEqual(Object.entries(R.layerPreset('heat')).filter(([,v])=>v).map(([k])=>k),['global']);
+ assert.deepEqual(Object.entries(R.layerPreset('combined')).filter(([,v])=>v).map(([k])=>k),['gaze','global']);
+ assert.deepEqual(Object.entries(R.layerPreset('scan')).filter(([,v])=>v).map(([k])=>k),['scanpath']);
+});
 test('reloj común omite calibración pausada sin inventar vídeo',()=>{assert.equal(R.mediaToWall(recording,500),1500);assert.equal(R.mediaToWall(recording,1500),5500);assert.equal(R.wallToMedia(recording,3000),null);assert.equal(R.wallToMedia(recording,5500),1500);assert.equal(R.mediaToWall(recording,3000),null);});
 test('el límite compartido entre segmentos pertenece al vídeo reanudado',()=>{assert.equal(R.mediaToWall(recording,1000),5000);assert.equal(R.mediaToWall(recording,2000),6000);});
 test('coordenadas CSS se transforman a resolución real sin DPR duplicado',()=>{assert.deepEqual(R.project({x:100,y:50},{width:400,height:200,dpr:2},1920,1080),{x:480,y:270});assert.equal(R.project({x:-1,y:0},{width:400,height:200},1920,1080),null);assert.equal(R.project({x:1,y:0},null,100,100),null);});

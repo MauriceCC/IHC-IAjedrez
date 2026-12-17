@@ -7,7 +7,7 @@
   const sessionId=session.id,now=()=>E.now(),active=()=>!!recorder&&recorder.state!=='inactive'&&!finishing;
   let maskedStream=null,maskVideo=null,maskFrame=null;
   async function recordingStream(){
-   if(!session.usability?.automatic)return stream;
+    if(!session.usability?.automatic&&session.usability?.interface!=='lienzo')return stream;
    // data-evaluation-ui excludes metrics/snapshots, but cannot hide pixels from
    // getDisplayMedia. Redact their actual screen rectangles BEFORE encoding.
    maskVideo=document.createElement('video');maskVideo.muted=true;maskVideo.playsInline=true;maskVideo.srcObject=stream;
@@ -27,7 +27,7 @@
   // capture track to catch up. Permission is already granted, encoding is not.
   async function settleGeometry(){let key='',since=performance.now();const start=since;while(stream?.active&&session.status==='activa'){const settings=stream.getVideoTracks()[0]?.getSettings()||{},next=JSON.stringify([bounds(),settings.width,settings.height]);if(next!==key){key=next;since=performance.now();}if(performance.now()-since>=600)return;if(performance.now()-start>8000)throw Error('La pantalla no se estabilizó. Mantén el tamaño y vuelve a solicitar la grabación.');await new Promise(resolve=>setTimeout(resolve,100));}}
   async function checkCalibration(beforeStart=false){
-   if(session.usability?.automatic&&!session.methods.eye)return;
+    if((session.usability?.automatic||session.usability?.interface==='lienzo')&&!session.methods.eye)return;
    const state=root.EyeTracking?.calibrationState;
    if((!active()&&!beforeStart)||session.status!=='activa'||!state?.needs_recalibration||state.calibrating||guardHandling||(state.stopped&&!beforeStart))return;
    const key=JSON.stringify([state.expected,state.current,state.has_validation]);if(key===guardKey)return;guardKey=key;guardHandling=true;
@@ -86,7 +86,8 @@
    const dialog=document.createElement('dialog');dialog.id='recording-consent';dialog.dataset.evaluationUi='';dialog.className='sr-consent';
    dialog.innerHTML='<h2>Grabación opcional de esta pestaña</h2><p>Se grabarán la interfaz, sus textos y acciones, junto con tiempos de mirada y cursor. No se captura audio ni vídeo de la cámara. El archivo queda en este navegador y puedes descargarlo. El vídeo original no anonimiza el contenido: no introduzcas información privada.</p><p>En el selector del navegador elige únicamente <strong>esta pestaña de IAjedrez</strong>, nunca una ventana o pantalla. El navegador no permite elegirla silenciosamente por ti.</p><label><input id="recording-agree" type="checkbox"> Consiento la grabación y seleccionaré esta pestaña de IAjedrez.</label><p id="recording-message" role="status"></p><button id="recording-share">Autorizar y grabar pestaña</button><button id="recording-no">Continuar sin grabación</button>';
     document.body.append(dialog);dialog.showModal();
-    if(session.usability?.automatic)dialog.querySelector('p').append(' Al finalizar se guarda automáticamente en el disco del servidor local. El área ocupada por controles del evaluador se sustituye por fondo neutro antes de codificar; no se reconstruye el contenido tapado. Tras confirmar el respaldo se liberan los fragmentos locales.');
+     if(session.usability?.automatic)dialog.querySelector('p').append(' Al finalizar se guarda automáticamente en el disco del servidor local. El área ocupada por controles del evaluador se sustituye por fondo neutro antes de codificar; no se reconstruye el contenido tapado. Tras confirmar el respaldo se liberan los fragmentos locales.');
+     else if(session.usability?.interface==='lienzo')dialog.querySelector('p').append(' Los controles del moderador se sustituyen por fondo neutro en el vídeo antes de guardarlo; el contenido tapado no se reconstruye. La grabación se conserva localmente, sin subida automática al servidor.');
     dialog.querySelector('#recording-agree').closest('label').insertAdjacentHTML('beforebegin','<p><strong>Cómo elegirla:</strong> en Chrome o Edge actualizado, abre «Pestaña de Chrome» / «Pestaña de Microsoft Edge», selecciona IAjedrez y pulsa Compartir. Si el selector solo ofrece ventanas o pantallas, cancela y abre esta evaluación en Chrome/Edge: la aplicación no puede convertir una captura de pantalla en captura de pestaña.</p>');
     dialog.querySelector('#recording-share').insertAdjacentHTML('afterend','<button id="recording-picker">Elegir desde la lista de pestañas</button>');
    dialog.querySelector('#recording-no').onclick=()=>{wanted=false;event('recording_declined');dialog.close();dialog.remove();};
@@ -118,7 +119,7 @@
      track.addEventListener('mute',()=>event('recording_source_muted'),options);
      const geometry=()=>{info().geometry.push({t:now(),viewport:bounds(),width:track.getSettings().width,height:track.getSettings().height});scheduleCalibrationCheck();};
      window.addEventListener('resize',geometry,options);root.visualViewport?.addEventListener('resize',geometry,options);geometry();
-     const encoded=session.usability?.automatic?await recordingStream():new MediaStream([track]);
+      const encoded=session.usability?.automatic||session.usability?.interface==='lienzo'?await recordingStream():new MediaStream([track]);
      if(session.id!==sessionId||session.status!=='activa'||!dialog.isConnected){disposeStream();return;}
      recorder=new MediaRecorder(encoded,{mimeType:mime,videoBitsPerSecond:2000000});
      recorder.onstart=()=>{info().start_t=now();info().status='grabando';beginSegment(info().start_t);event('recording_started');E.refreshCapture();E.save();scheduleCalibrationCheck();};
@@ -129,7 +130,7 @@
      recorder.onerror=e=>{event('recording_error',{name:e.error?.name||'MediaRecorderError'});finish('interrumpida','error del codificador');};
      dialog.close();dialog.remove();
      await settleGeometry();
-     while(root.EyeTracking?.calibrationState?.needs_recalibration&&(!session.usability?.automatic||session.methods.eye)&&session.status==='activa'&&stream?.active&&!finishing){
+      while(root.EyeTracking?.calibrationState?.needs_recalibration&&(!session.usability?.automatic&&session.usability?.interface!=='lienzo'||session.methods.eye)&&session.status==='activa'&&stream?.active&&!finishing){
       const proceed=await checkCalibration(true);if(proceed)break;if(finishing||session.status!=='activa'||!stream?.active)return;await settleGeometry();
      }
      await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
@@ -142,7 +143,7 @@
    dialog.querySelector('#recording-picker').onclick=()=>share(false);
   }
   function request(){wanted=true;if(ready)offer();else message('Activa mirada y termina la calibración; después se solicitará compartir la pestaña.');}
-  return {request,calibrated,pauseForCalibration,capturePointer,captureAction,release(){if(active())throw Error('Detén la grabación antes de liberarla.');chunks=[];pending=[];privacy.remove();},get isRecording(){return active();},get ready(){return ready;},stop:()=>finish('completa','finalizar evaluación'),async blob(){await(stopPromise||Promise.resolve());if(chunks.length)return new Blob(chunks,{type:info().mime});return load(session);}};
+   return {request,calibrated,pauseForCalibration,capturePointer,captureAction,release(){if(active())throw Error('Detén la grabación antes de liberarla.');chunks=[];pending=[];privacy.remove();},get isRecording(){return active();},get isPreparing(){return wanted&&!active()&&!finishing;},get ready(){return ready;},stop:()=>finish('completa','finalizar evaluación'),async blob(){await(stopPromise||Promise.resolve());if(chunks.length)return new Blob(chunks,{type:info().mime});return load(session);}};
  }
  async function load(session){if(session.server_archive){const ext=session.recording.mime.includes('mp4')?'mp4':'webm',response=await fetch(root.EvaluationArchive.url(session,'video_pantalla.'+ext));if(!response.ok)throw Error('El vídeo original no está disponible en el servidor.');return response.blob();}const parts=[];for(let i=0;i<(session.recording?.chunk_count||0);i++){const part=await root.GazeViews.getData(session.id,'recording-'+i);if(!part)throw Error('Faltan fragmentos de vídeo en este navegador. No se reconstruye un vídeo incompleto silenciosamente.');parts.push(part);}return new Blob(parts,{type:session.recording.mime});}
  root.SessionRecorder={create,load};

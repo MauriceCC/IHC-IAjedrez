@@ -40,7 +40,7 @@
   }
   return {draw,events,diagnostics:allowed=>R.gazeDiagnostics(session,intervals,allowed),hasScan:allowed=>root.GazeScanpath.estimate(intervals).some(f=>recording.segments.some(s=>allowed.some(r=>Math.min(f.end_t,s.wall_end_t,s.wall_start_t+r.end*1000-s.media_start_ms)-Math.max(f.start_t,s.wall_start_t,s.wall_start_t+r.start*1000-s.media_start_ms)>=150)))};
  }
- async function open(session,{onClose}={}){
+  async function open(session,{onClose,mode=null}={}){
   if(root.IHCEvaluation?.session.status==='activa'&&(!session.server_archive||root.IHCEvaluation.session.usability))throw Error('Finaliza primero la evaluación.');
   active?.close();root.GazeHeatmap?.close();
   const panel=document.createElement('dialog');panel.id='session-replay';panel.dataset.evaluationUi='';
@@ -51,7 +51,12 @@
    const health=document.createElement('p');health.id='sr-gaze-health';health.setAttribute('role','status');$('sr-status').after(health);
    for(const task of H.sessionTasks(session))if(![...$('sr-task').options].some(o=>o.value==='task:'+task.id))$('sr-task').add(new Option(task.name,'task:'+task.id));
    panel.querySelector('[data-layer="cumulative"]').checked=false;
-   panel.querySelector('fieldset').insertAdjacentHTML('afterbegin','<label><input type="checkbox" data-layer="global" checked>Calor continuo acumulado · toda la sesión</label>');
+    panel.querySelector('fieldset').insertAdjacentHTML('afterbegin','<label><input type="checkbox" data-layer="global" checked>Calor continuo acumulado · toda la sesión</label>');
+    panel.querySelector('fieldset').insertAdjacentHTML('beforebegin','<label>Vista del vídeo <select id="sr-mode"><option value="original">Vídeo original · sin capas</option><option value="gaze">Punto de mirada</option><option value="heat">Mapa de calor</option><option value="combined">Mirada + calor</option><option value="scan">Recorrido numerado</option><option value="custom">Capas personalizadas</option></select></label>');
+    function applyMode(value){const preset=R.layerPreset(value);panel.querySelectorAll('[data-layer]').forEach(el=>{el.checked=!!preset[el.dataset.layer];});}
+    $('sr-mode').value=mode||'custom';if(mode)applyMode(mode);
+    $('sr-mode').onchange=()=>{if($('sr-mode').value!=='custom')applyMode($('sr-mode').value);draw();};
+    panel.querySelectorAll('[data-layer]').forEach(el=>el.addEventListener('change',()=>{$('sr-mode').value='custom';draw();}));
    $('sr-heat-export').textContent='Vídeo con calor seleccionado';
    $('sr-warning').parentElement.firstChild.textContent='Continuo: el calor permanece visible al avanzar y cambiar de módulo, jugada o scroll. Escala logarítmica fija 0–5 s de densidad para hacer visibles las miradas breves; no se atenúa al aparecer otro foco. Posición relativa de pantalla, no pieza ni texto. Las pérdidas no suman atención ni unen huecos. Por vista y dinámico (2 s) son modos separados. Sincronización aproximada: eventos del codificador + un fotograma. ';
   const viewInfo=document.createElement('p');viewInfo.id='sr-view-info';viewInfo.setAttribute('role','status');panel.querySelector('.sr-stage').after(viewInfo);
@@ -64,9 +69,9 @@
   video.addEventListener('resize',fitStage);
    function draw(){if(closed)return;if(video.videoWidth){if(canvas.width!==video.videoWidth||canvas.height!==video.videoHeight){canvas.width=video.videoWidth;canvas.height=video.videoHeight;fitStage();}const view=paint.draw(canvas,video.currentTime,settings());if(view?.id!==shownView){shownView=view?.id;viewInfo.textContent=(view?`Vista ${view.id} · ${view.label}. `:'Sin vista registrada actual. ')+'El calor global conserva lo acumulado entre módulos; las vistas anteriores siguen en el historial para la capa por vista.';}}$('sr-seek').value=video.currentTime;$('sr-time').textContent=`${video.currentTime.toFixed(1)} / ${duration.toFixed(1)} s`;}
   function frame(){if(closed)return;if(!video.paused&&allowed.length){const r=allowed.find(r=>video.currentTime>=r.start-.03&&video.currentTime<r.end);if(!r){const next=allowed.find(r=>r.start>video.currentTime);if(next)video.currentTime=next.start;else{video.pause();video.currentTime=allowed.at(-1).end;}}}if(!exporting)draw();raf=requestAnimationFrame(frame);}
-  const close=()=>{if(closed)return;closed=true;cancelExport?.();cancelAnimationFrame(raf);video.pause();video.removeAttribute('src');video.load();if(ownsURL)URL.revokeObjectURL(url);panel.close();panel.remove();if(active?.panel===panel)active=null;onClose?.();};active={panel,close};$('sr-close').onclick=close;panel.addEventListener('cancel',e=>{e.preventDefault();close();});
+   const close=(options={})=>{if(closed)return;closed=true;cancelExport?.();cancelAnimationFrame(raf);video.pause();video.removeAttribute('src');video.load();if(ownsURL)URL.revokeObjectURL(url);panel.close();panel.remove();if(active?.panel===panel)active=null;if(options.notify!==false)onClose?.();};active={panel,close};$('sr-close').onclick=close;panel.addEventListener('cancel',e=>{e.preventDefault();close();});
   $('sr-csv').onclick=()=>download(new Blob([temporalCSV(session)],{type:'text/csv;charset=utf-8'}),`tiempos_${session.id}.csv`);
-  $('sr-png').onclick=()=>{close();root.GazeHeatmap.open(session);};
+   $('sr-png').onclick=()=>{close({notify:false});root.GazeHeatmap.open(session);};
   for(const id of ['sr-original','sr-gaze-export','sr-heat-export','sr-scan-export'])$(id).disabled=true;
   try{
    if(session.server_archive){

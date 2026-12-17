@@ -68,7 +68,8 @@
    this.reset();
   }
   key(e){
-   if(this.ignore(e)||e.isComposing)return;
+    if(root.LienzoEvaluation&&e.ctrlKey&&e.altKey)return;
+    if(this.ignore(e)||e.isComposing)return;
    if(['Shift','Control','Alt','Meta'].includes(e.key))return;
    if(e.altKey&&e.shiftKey&&e.code==='KeyT')return;
     if(e.ctrlKey&&e.shiftKey&&e.code==='KeyK')return;

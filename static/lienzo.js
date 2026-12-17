@@ -893,6 +893,8 @@ $('aiStatus').addEventListener('click', e => {
   submit(n <= 3 ? PROMPTS[n]('caballo') : PROMPTS[n](ply), {intent:n, ply, piece:n === 1 ? 'caballo' : undefined});
 });
 async function simulate(key, thinking, build, done, focus) {
+  const requestId = window.crypto.randomUUID();
+  window.IHCEvaluation?.record('consulta_enviada', {id_solicitud:requestId, consulta:key.k, ply:key.ply ?? 89});
   state.busy = true;
   input.value = '';
   for (const m of thinking) { showStatus(m, {spinner:true}); await wait(reduced ? 80 : 520); }
@@ -902,6 +904,7 @@ async function simulate(key, thinking, build, done, focus) {
   $('empty').hidden = true;
   renderPrompts(); buildIndex(); updateFrames(); refresh();
   focusTarget(focus);
+  window.IHCEvaluation?.record('respuesta_visible', {id_solicitud:requestId, consulta:key.k, ply:key.ply ?? 89});
   showStatus(done);
   state.busy = false;
 }
@@ -1014,6 +1017,11 @@ $('resetBtn').onclick = () => {
 };
 
 /* ---------- Inicio ---------- */
+window.IAjedrezLienzo = {
+  ready: () => !state.busy,
+  reset() { if (state.busy) throw Error('Espera a que termine la respuesta.'); clearCanvas(); localStorage.removeItem(STORE); },
+};
+window.IAjedrezViewState = () => ({interface:'lienzo', view:{...view}, selected:state.selected, step:state.step, here:state.here, flow:state.flow});
 $('gameChip').textContent = `${D.white} (${D.whiteElo}) vs ${D.black} (${D.blackElo}) · ${D.result} · analizas blancas`;
 buildMoves();
 try {
