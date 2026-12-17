@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 function setup() {
-  const groups = ['knight', 'error-31', 'error-51', 'example'].map(group => {
+  const groups = ['knight', 'error-31', 'error-51', 'error-63'].map(group => {
     const title = {attrs:{}, setAttribute(key, value) { this.attrs[key] = value; }};
     const items = {hidden:false};
     return {dataset:{group}, title, items, querySelector:selector => selector === '.idx-title' ? title : items};
@@ -57,15 +57,15 @@ test('nodos y marcos del lienzo identifican el grupo correspondiente', () => {
   assert.equal(run("indexGroupForTarget('ominor')"), null);
 });
 
-test('reconstruir el índice conserva el grupo seleccionado y contrae el ejemplo', () => {
+test('reconstruir el índice conserva el grupo seleccionado y no incluye ejemplos', () => {
   const {groups, nav, run} = setup();
   run('buildIndex()');
   assert.equal(groups[0].items.hidden, false);
   assert.equal(groups[3].items.hidden, true);
   assert.match(nav.innerHTML, /aria-controls="idx-knight"/);
-  assert.match(nav.innerHTML, /id="idx-example" hidden/);
-  run("selectIndexGroup('example'); buildIndex()");
-  assert.deepEqual(groups.map(g => g.items.hidden), [true, true, true, false]);
+  assert.doesNotMatch(nav.innerHTML, /example|dama/);
+  run("selectIndexGroup('error-51'); buildIndex()");
+  assert.deepEqual(groups.map(g => g.items.hidden), [true, true, false, true]);
 });
 
 test('pulsar el título de un grupo abierto lo contrae sin mover el lienzo', () => {

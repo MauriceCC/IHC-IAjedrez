@@ -1,6 +1,6 @@
 # Rediseño: lienzo de análisis (`/lienzo`)
 
-El inicio (`/`) es el historial de partidas: la de Timmy-t abre este lienzo (`/lienzo`, también `/?game=entrevista`) y las de Mauricio y Gemini, el análisis de tres columnas (`/?game=…` o `/anterior?game=…`). El análisis anterior de Timmy-t sigue en `/anterior?game=entrevista`.
+El inicio (`/`) es el historial de partidas: la de Timmy-t abre este lienzo (`/lienzo`, también `/?game=entrevista`) y las de Mauricio y Gemini, el análisis de tres columnas (`/?game=…` o `/anterior?game=…`). El lienzo ya no enlaza al análisis anterior.
 
 Implementa el bosquejo de `Rediseño.pdf` sobre la partida Timmy-t – Kuanynsh (el usuario juega con blancas).
 Es solo interfaz: las respuestas de la IA se simulan con el informe real de Stockfish ya guardado
@@ -48,8 +48,7 @@ Alternativa 1, Alternativa 2 y Comparar alternativas.
 ## Distribución
 
 - **Índice lateral**: grupo «Perdió ♘» con Desenlace, Antes (el error), Resumen, Alternativa 1, Alternativa 2 y Comparar
-  alternativas. Lo pendiente aparece atenuado con la consulta que lo genera. «Perdió ♕» es un ejemplo de cómo se agruparía otra
-  pieza. Abajo, **Lista de jugadas** (L) abre la lista completa con un tablero para explorar libremente.
+  alternativas. Lo pendiente aparece atenuado con la consulta que lo genera. Abajo, **Lista de jugadas** (L) abre la lista completa con un tablero para explorar libremente.
 - **Lienzo** (centro): vacío al inicio; se arrastra para moverse, rueda para acercar, «Ver todo» (F).
 - **Vista general** (abajo a la derecha): minimapa con el rectángulo de la vista; se puede pulsar o arrastrar.
 - **Consulta** (abajo): cuadro de texto y recuadro de consultas sugeridas numeradas (la siguiente resaltada).
@@ -64,7 +63,7 @@ Alternativa 1, Alternativa 2 y Comparar alternativas.
 | Atributos semánticos (Palette) | Etiquetas en los nodos: pieza, jugada y motivo (p. ej. «Casilla controlada»). |
 | Template con huecos variables | Consulta 1 con el hueco de la pieza sugerido por la IA. |
 | Trazabilidad a varias escalas (D3) | Índice (cronológico), vista general (espacial) y nodos contraíbles (–). |
-| Historias no lineales reutilizables (D4) | El lienzo se conserva en `localStorage` (`iajedrez:lienzo:v1`); «Reiniciar lienzo» lo borra. |
+| Historias no lineales reutilizables (D4) | El lienzo se conserva en `localStorage` (`iajedrez:lienzo:v1`); el atajo del moderador Ctrl+Alt+R lo borra. |
 
 ## Atajos
 

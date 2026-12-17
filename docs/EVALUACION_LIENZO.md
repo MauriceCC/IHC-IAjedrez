@@ -36,6 +36,11 @@ abrir el panel en ese equipo.
 | A | Abandonado |
 | Y | Registrar una ayuda durante la tarea |
 | P | Pausar/reanudar manualmente |
+| R | Reiniciar la simulación: vacía el lienzo y vuelve al estado inicial |
+
+**Ctrl+Alt+R** funciona también sin `?evaluation=1`. No pide confirmación ni muestra
+avisos, no borra las evaluaciones guardadas y no detiene una tarea en curso. Se
+ignora mientras se genera una respuesta.
 
 Primero **E**, después la calificación. El tiempo que tardes en calificar no se
 suma a la tarea. No hay notificaciones, cronómetros ni puntos visibles durante

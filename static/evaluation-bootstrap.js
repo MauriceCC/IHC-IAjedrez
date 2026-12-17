@@ -3,7 +3,7 @@
  const p=new URLSearchParams(location.search);
   if(p.get('evaluation')!=='1'&&p.get('eyetrack')!=='1')return;
   const lienzo=!!document.getElementById('viewport')&&!!document.getElementById('world');
-  async function load(file){await new Promise((resolve,reject)=>{const tag=document.createElement('script');tag.src='/static/'+file+'?v=lienzo-moderator-3';tag.onload=resolve;tag.onerror=()=>reject(Error('No se pudo cargar '+file));document.body.append(tag);});}
+  async function load(file){await new Promise((resolve,reject)=>{const tag=document.createElement('script');tag.src='/static/'+file+'?v=lienzo-moderator-4';tag.onload=resolve;tag.onerror=()=>reject(Error('No se pudo cargar '+file));document.body.append(tag);});}
   try{
    if(lienzo){
     for(const file of ['evaluation-core.js','eyetrack-core.js','gaze-heatmap-core.js','gaze-scanpath.js','gaze-views.js','gaze-heatmap-ui.js','session-replay-core.js','session-recorder.js','session-replay-ui.js','evaluation-store.js','evaluation-capture.js','evaluation-session.js','usability-protocol-core.js','lienzo-evaluation.js'])await load(file);

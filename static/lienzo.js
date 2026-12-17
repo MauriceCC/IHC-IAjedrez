@@ -617,8 +617,6 @@ function buildIndex() {
       html += '</ul></div>';
     });
     html += `<div class="idx-group"><button type="button" class="idx-title" data-target="ominor"><span>Errores menores</span><span class="idx-badge neutral">${MINOR.length}</span></button></div>`;
-  } else {
-    html += `<div class="idx-group example" data-group="example" title="Ejemplo de cómo se agruparía otra pieza perdida"><button type="button" class="idx-title" data-example="1" aria-expanded="false" aria-controls="idx-example"><span>Perdió</span><span class="idx-piece" aria-label="dama">♕</span><span class="idx-badge">ejemplo</span></button><ul class="idx-items" id="idx-example" hidden>${['Antes (el error)', 'Resumen', 'Alternativa 1', 'Alternativa 2', 'Comparar alternativas'].map(l => `<li><button type="button" class="idx-item pending" data-example="1"><span class="dot"></span>${l}</button></li>`).join('')}</ul></div>`;
   }
   nav.innerHTML = html;
   selectIndexGroup(indexGroup === undefined ? (state.flow === 'others' && state.listed ? 'error-' + state.here : state.step ? 'knight' : null) : indexGroup);
@@ -650,7 +648,6 @@ $('indexNav').addEventListener('click', e => {
   selectIndexGroup(b.closest('.idx-group')?.dataset.group || null);
   if (b.dataset.target) focusTarget(b.dataset.target);
   else if (b.dataset.prompt) { if (b.dataset.ply) setHere(+b.dataset.ply); usePrompt(+b.dataset.prompt); toast('Esta sección aparecerá al enviar la consulta sugerida. La dejé en tu cuadro de consulta.'); }
-  else if (b.dataset.example) toast('Ejemplo: si hubieras perdido la dama, su análisis se agruparía aquí con la misma estructura. En esta partida la dama se cambió en 38…Dxf3+ 39.Rxf3.');
 });
 
 /* ---------- Selección y teclado ---------- */
@@ -1013,15 +1010,25 @@ function clearCanvas() {
   renderPrompts(); buildIndex(); refresh();
   Object.assign(view, {x:40, y:40, k:1}); applyView();
 }
-$('resetBtn').onclick = () => {
-  if (state.log.length && !confirm('¿Reiniciar el lienzo? Se borrarán los nodos generados por tus consultas.')) return;
-  clearCanvas(); localStorage.removeItem(STORE); toast('Lienzo reiniciado.');
-};
+function resetSimulation() {
+  if (state.busy) return false;
+  cancelAnimationFrame(anim);
+  closeMoves(); closeHelp(); closeSlotMenu(); hideAc(); $('toast').hidden = true;
+  input.value = ''; state.piece = 'caballo'; navs.get('explorer').go(0);
+  clearCanvas(); localStorage.removeItem(STORE);
+  return true;
+}
+// Atajo del moderador: no aparece en la ayuda ni muestra avisos al participante.
+document.addEventListener('keydown', e => {
+  if (!e.ctrlKey || !e.altKey || e.shiftKey || e.metaKey || e.key.toLowerCase() !== 'r') return;
+  e.preventDefault();
+  if (!e.repeat && resetSimulation()) window.IHCEvaluation?.record('simulacion_reiniciada', {});
+});
 
 /* ---------- Inicio ---------- */
 window.IAjedrezLienzo = {
   ready: () => !state.busy,
-  reset() { if (state.busy) throw Error('Espera a que termine la respuesta.'); clearCanvas(); localStorage.removeItem(STORE); },
+  reset() { if (!resetSimulation()) throw Error('Espera a que termine la respuesta.'); },
 };
 window.IAjedrezViewState = () => ({interface:'lienzo', view:{...view}, selected:state.selected, step:state.step, here:state.here, flow:state.flow});
 $('gameChip').textContent = `${D.white} (${D.whiteElo}) vs ${D.black} (${D.blackElo}) · ${D.result} · analizas blancas`;
