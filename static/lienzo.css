@@ -114,7 +114,7 @@ button.edge-label:hover{border-color:#a7c6fa;color:var(--blue-dark)}
 .arrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
 .legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px;font-size:10.5px;color:var(--muted)}
 .legend i{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:4px}
-.legend .l-move{background:#1d62d8}.legend .l-next{background:repeating-linear-gradient(90deg,#e0811f 0 4px,transparent 4px 7px)}.legend .l-threat{background:#c0392b}
+.legend .l-move{background:#1d62d8}.legend .l-chance{background:repeating-linear-gradient(90deg,#2f9e44 0 4px,transparent 4px 7px)}.legend .l-next{background:repeating-linear-gradient(90deg,#e0811f 0 4px,transparent 4px 7px)}.legend .l-threat{background:#c0392b}
 
 .nav{display:flex;align-items:center;gap:4px;margin-top:8px}
 .nav button{flex:1;border:1px solid var(--line);background:#fff;border-radius:7px;height:28px;font-size:13px;color:#33455a}
@@ -174,7 +174,9 @@ table.compare th.best-col{color:var(--green)}
 .autocomplete .ac-head:hover{background:none}
 .prompts{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:#f9fbfd}
 .prompts-label{font-size:10px;font-weight:750;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding-top:8px;white-space:nowrap}
-.prompt-list{display:flex;flex-wrap:wrap;gap:8px;flex:1}
+.prompt-list{display:flex;flex-direction:column;gap:7px;flex:1;min-width:0}
+.prompt-group{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.group-label{width:96px;flex:none;font-size:11px;font-weight:700;color:#4b5b70}
 .prompt{display:flex;align-items:stretch;border:1px solid #cfd9e6;border-radius:10px;background:#fff;overflow:hidden;max-width:100%}
 .prompt.next{border-color:var(--blue);box-shadow:0 0 0 3px #dce8ff}
 .prompt.done{opacity:.6}
@@ -226,3 +228,6 @@ table.compare th.best-col{color:var(--green)}
 .empty-arrow{margin-top:12px!important;font-weight:700;color:var(--blue)!important}
 
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.idx-move{font-weight:800;font-size:13px}
+.idx-badge.warning{background:var(--amber-soft);color:var(--amber)}.idx-badge.neutral{background:#eef1f5;color:#4b5b70}
+.idx-group.here{border-color:#a7c6fa;box-shadow:0 0 0 2px #dce8ff}

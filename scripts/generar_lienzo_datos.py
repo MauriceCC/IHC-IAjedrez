@@ -16,6 +16,8 @@ ROOT = Path(__file__).resolve().parent.parent
 PGN = ROOT / "static/partida-entrevista.pgn"
 REPORT = ROOT / "data/history/entrevista.json"
 OUT = ROOT / "static/lienzo-data.js"
+MULTIPV = ROOT / "data/history/entrevista_multipv.json"  # scripts/calcular_segundas_alternativas.py
+OTHER_PLIES = [31, 51, 65]  # 16.e4, 26.De3, 33.Dd3
 
 ES = str.maketrans({"N": "C", "B": "A", "R": "T", "Q": "D", "K": "R"})
 
@@ -76,6 +78,22 @@ def main():
         ],
         "blunder": {"eval": rows[89]["played"]["cp_white"], "line": line(before, rows[89]["played"]["pv"][:4])},
     }
+    # Otros errores (consultas «¿Qué otros errores cometí?»): castigo y dos alternativas.
+    multipv = json.loads(MULTIPV.read_text(encoding="utf-8"))
+    others = []
+    for ply in OTHER_PLIES:
+        row, start = rows[ply], positions[ply - 1]
+        second = next(c for c in multipv["positions"][str(ply)] if c["pv"][0] != row["best"]["pv"][0])
+        others.append({
+            "ply": ply, "loss": row["loss_cp"], "kind": row["kind"],
+            "played": {"eval": row["played"]["cp_white"], "line": line(start, row["played"]["pv"][:6])},
+            "alternatives": [
+                {"eval": row["best"]["cp_white"], "line": line(start, row["best"]["pv"][:6])},
+                {"eval": second["cp_white"], "line": line(start, second["pv"][:6])},
+            ],
+        })
+    data["others"] = others
+    data["multipv"] = {"engine": multipv["engine"], "depth": multipv["depth"], "date": multipv["date"]}
     OUT.write_text("// Generado por scripts/generar_lienzo_datos.py; no editar a mano.\n"
                    "window.LIENZO_DATA=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n",
                    encoding="utf-8")

@@ -85,20 +85,29 @@ const PROMPTS = {
   1: piece => `Hola IAjedrez, estaba jugando ajedrez y en determinado momento perdí mi ${piece}, ¿me ayudas?`,
   2: () => 'No recuerdo muy bien qué jugué, ¿puedes explicarme en qué me equivoqué?',
   3: () => '¿Qué pude haber hecho? Dame 2 jugadas alternativas.',
+  4: () => '¿Qué otros errores cometí?',
+  5: ply => `Explícame mi error aquí: ${otherLabel(ply)}`,
+  6: ply => `Dame dos alternativas para ${otherLabel(ply)}`,
 };
 const THINK = {
   1: ['Leyendo la partida de Timmy-t (blancas)…', 'Buscando cuándo se capturó tu caballo…', 'Reconstruyendo el desenlace…'],
   2: ['Retrocediendo desde 45…Cxc7…', 'Revisando las jugadas del caballo…', 'Preparando el resumen…'],
   3: ['Volviendo a la posición tras 44…Rf5…', 'Consultando las candidatas de Stockfish…', 'Comparando alternativas…'],
+  4: ['Recorriendo las 54 jugadas de blancas…', 'Comparando cada jugada con Stockfish…', 'Agrupando los errores…'],
+  5: ply => [`Volviendo a la posición antes de ${otherLabel(ply)}…`, 'Calculando la respuesta del rival…', 'Preparando el resumen…'],
+  6: ply => [`Volviendo a la posición antes de ${otherLabel(ply)}…`, 'Consultando las candidatas de Stockfish…', 'Comparando alternativas…'],
 };
 const DONE = {
   1: 'Encontré <b>1</b> momento en que perdiste el caballo: <b>45.Cc7</b>, capturado por <b>45…Cxc7</b>. Lo añadí al lienzo; selecciona el desenlace y usa <kbd>←</kbd> para retroceder.',
   2: 'Revisé las 4 jugadas del caballo antes de perderlo. El error decisivo fue <b>45.Cc7??</b> (de +3,43 posible a −5,82). Al final hay un resumen.',
   3: 'Desde la posición tras 44…Rf5 te propongo 2 alternativas: <b>45.Cg7+</b> (+3,43) y <b>45.Cc5</b> (+0,96). Selecciona un tablero y usa <kbd>←</kbd> <kbd>→</kbd>.',
+  4: 'Además del caballo encontré <b>3</b> errores importantes: <b>16.e4</b>, <b>26.De3</b> y <b>33.Dd3</b>, y algunos momentos menores. Elige uno (📍) y pregunta «Explícame mi error aquí».',
+  5: ply => `Expliqué <b>${OTHER[ply].short}</b>: ${OTHER[ply].summary[1][1]}. Usa <kbd>←</kbd> <kbd>→</kbd> en el tablero para ver la secuencia.`,
+  6: ply => `Te propongo 2 alternativas a <b>${OTHER[ply].short}</b>: <b>${OTHER[ply].alts[0].title}</b> (${fmt(OD[ply].alternatives[0].eval)}) y <b>${OTHER[ply].alts[1].title}</b> (${fmt(OD[ply].alternatives[1].eval)}).`,
 };
 
 /* ---------- Estado ---------- */
-const state = {step:0, piece:'caballo', queries:{}, selected:null, lastNav:null, busy:false};
+const state = {step:0, piece:'caballo', queries:{}, selected:null, lastNav:null, busy:false, listed:false, explained:[], alts:[], here:31, flow:'knight', log:[]};
 const view = {x:40, y:40, k:1};
 const nodes = new Map();
 const frames = new Map();
@@ -111,13 +120,13 @@ world.appendChild(labelsLayer);
 
 /* ---------- Tablero ---------- */
 const sqXY = sq => [FILES.indexOf(sq[0]) + .5, 8 - (+sq[1]) + .5];
-const ARROW = {move:'#1d62d8', next:'#e0811f', threat:'#c0392b'};
+const ARROW = {move:'#1d62d8', next:'#e0811f', threat:'#c0392b', chance:'#2f9e44'};
 function arrowShape(uci, kind) {
   const [x1, y1] = sqXY(uci.slice(0, 2)), [x2, y2] = sqXY(uci.slice(2, 4));
   const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, px = -uy, py = ux;
   const tx = x2 - ux * .1, ty = y2 - uy * .1, bx = tx - ux * .42, by = ty - uy * .42, hw = .25;
   const sx = x1 + ux * .22, sy = y1 + uy * .22, c = ARROW[kind];
-  const dash = kind === 'next' ? ' stroke-dasharray=".2 .13"' : '';
+  const dash = kind === 'next' || kind === 'chance' ? ' stroke-dasharray=".2 .13"' : '';
   return `<g opacity="${kind === 'move' ? .75 : .92}"><line x1="${sx}" y1="${sy}" x2="${bx}" y2="${by}" stroke="${c}" stroke-width=".15" stroke-linecap="round"${dash}/><polygon points="${tx},${ty} ${bx + px * hw},${by + py * hw} ${bx - px * hw},${by - py * hw}" fill="${c}"/></g>`;
 }
 function boardHTML(pos, {size = 200, arrows = [], danger = []} = {}) {
@@ -175,7 +184,7 @@ function addNode(id, o) {
   const origin = o.origin ? `<footer class="node-origin" title="${esc(o.origin.text)}">↳ Consulta ${o.origin.n}: «${esc(trunc(o.origin.text, 46))}»</footer>` : '';
   el.innerHTML = `<header class="node-head"><span class="node-kind">${o.kind}</span><b>${o.title}</b><span class="node-tools"><button type="button" data-act="collapse" title="Contraer o expandir" aria-label="Contraer o expandir nodo" aria-expanded="true">–</button></span></header><div class="node-body">${o.body}</div>${origin}`;
   world.appendChild(el);
-  nodes.set(id, {id, el, mm:o.mm || '', navigable:!!o.navigable});
+  nodes.set(id, {id, el, mm:o.mm || '', navigable:!!o.navigable, ply:o.ply, flow:o.flow});
   if (o.frame) frames.get(o.frame).members.push(id);
   return el;
 }
@@ -292,6 +301,182 @@ function buildT3(instant) {
 const BUILD = {1:buildT1, 2:buildT2, 3:buildT3};
 const FOCUS = {1:'frame:f1', 2:'frame:f2', 3:'frame:f3'};
 
+/* ---------- Otros errores (consultas 4–6) ---------- */
+const OTHER_PLIES = [31, 51, 65];
+const OD = Object.fromEntries(D.others.map(o => [o.ply, o]));
+const OTHER = {
+  31: {short:'16.e4', mark:'??', badge:['danger', 'Error grave · −4,68'],
+    list:'Abres el centro y permites <b>16…Txc3!</b> y <b>…dxe4</b>, con horquilla sobre el alfil de d3 y el caballo de f3. Las negras no lo vieron.',
+    listArrows:[['c8c3', 'threat']], listDanger:['c3'], tags:[['motif', 'Horquilla'], ['move', 'Centro abierto']],
+    lineArrows:{1:[['c8c3', 'threat']], 4:[['e4d3', 'threat'], ['e4f3', 'threat']]}, lineDanger:{1:['c3'], 4:['d3', 'f3']},
+    notes:[
+      'Posición antes de tu jugada. El caballo de c3 sostiene el centro y la torre negra de c8 lo apunta.',
+      '<b>16.e4</b> Abres el centro. El peón de e4 lo atacan d5 y el caballo de f6, y lo defienden el caballo de c3 y el alfil de d3.',
+      '<b>16…Txc3!</b> La torre elimina uno de los defensores de e4.',
+      '<b>17.Dxc3</b> Recuperas la torre, pero e4 se queda con un solo defensor.',
+      '<b>17…dxe4</b> <b>Horquilla:</b> el peón ataca a la vez el alfil de d3 y el caballo de f3. Una de las dos piezas se pierde.',
+      '<b>18.Dc7</b> Stockfish busca contrajuego ofreciendo cambiar damas.',
+      '<b>18…Dxc7</b> Tras el cambio la horquilla sigue en pie: las negras quedan con ventaja (−4,55).'],
+    summary:[['Tu jugada', '16.e4: abrir el centro'], ['Lo que permitía', '16…Txc3! 17.Dxc3 dxe4, horquilla sobre d3 y f3'], ['En la partida', 'Las negras jugaron 16…dxe4 y no aprovecharon el error'], ['Evaluación', '+0,13 con 16.Te2 → −4,55 tras 16.e4']],
+    lesson:'Antes de abrir el centro, cuenta atacantes y defensores de la casilla que cambias y pregúntate qué captura del rival elimina a un defensor.',
+    alts:[
+      {title:'16.Te2', tags:[['move', 'Sin abrir el centro']], notes:[
+        'Posición antes de 16.e4. La flecha naranja muestra la jugada propuesta.',
+        '<b>16.Te2</b> Mejoras la torre sin abrir el centro: el peón de e3 sigue defendiendo d4.',
+        '<b>16…Ce4</b> El caballo negro salta al centro y ataca tu dama y el caballo de c3.',
+        '<b>17.De1</b> La dama se aparta y sigue defendiendo c3 en diagonal.',
+        '<b>17…Cxc3</b> Cambio de caballos.',
+        '<b>18.Txc3</b> Recapturas con la torre.',
+        '<b>18…Txc3</b> Cambio de torres; tras 19.Dxc3 la posición está igualada (+0,13).']},
+      {title:'16.Dd1', tags:[['move', 'Dama a salvo']], notes:[
+        'Posición antes de 16.e4. La flecha naranja muestra la jugada propuesta.',
+        '<b>16.Dd1</b> La dama sale de d2 antes de que …Ce4 la ataque, sin tocar el centro.',
+        '<b>16…Ce4</b> El caballo negro se centraliza y presiona c3 y f2.',
+        '<b>17.Db3</b> La dama se activa: defiende c3 y apunta al peón de b5.',
+        '<b>17…Cxc3</b> Cambio de caballos.',
+        '<b>18.Txc3</b> Recapturas con la torre.',
+        '<b>18…Txc3</b> Cambio de torres; tras 19.Dxc3 la posición está igualada (+0,07).']}],
+    compare:[['¿Qué pasa con el centro?', 'Lo abres y e4 cae', 'Sigue cerrado', 'Sigue cerrado'], ['Riesgo', 'Horquilla en d3 y f3', 'Ninguno inmediato', 'Ninguno inmediato'], ['Veredicto', 'Pierdes material', '<b>Mejor opción</b>', 'Igual de sólida']],
+    pick:'<b>Elegida: 16.Te2</b>Mejora una pieza sin crear debilidades. 16.Dd1 es casi igual de buena.'},
+  51: {short:'26.De3', mark:'?', badge:['warning', 'Oportunidad perdida · −2,21'],
+    list:'El peón de a6 estaba sin defensa y tu torre de c6 lo atacaba. Con <b>26.Txa6</b> ganabas un peón.',
+    listArrows:[['c6a6', 'chance']], listDanger:[], tags:[['motif', 'Peón sin defensa'], ['move', 'Oportunidad']],
+    lineArrows:{0:[['c6a6', 'chance']], 1:[['c6a6', 'chance']]}, lineDanger:{},
+    notes:[
+      'Posición antes de tu jugada. El peón de a6 no tiene defensores y tu torre de c6 lo ataca (flecha verde).',
+      '<b>26.De3</b> Mueves la dama y dejas pasar la captura en a6.',
+      '<b>26…Da7</b> La dama negra defiende a6 a tiempo.',
+      '<b>27.Tc5</b> La torre presiona el peón de b5.',
+      '<b>27…Db6</b> La dama negra se activa.',
+      '<b>28.Cc6</b> El caballo ataca la torre de d8.',
+      '<b>28…Td7</b> La torre se aparta. Tu ventaja se redujo a +0,14.'],
+    summary:[['Tu jugada', '26.De3: mover la dama sin objetivo concreto'], ['Lo que dejaste pasar', '26.Txa6: el peón de a6 no tenía defensa'], ['En la partida', '26…Db7 defendió el peón y la ocasión se perdió'], ['Evaluación', '+2,35 con 26.Txa6 → +0,14 tras 26.De3']],
+    lesson:'En cada jugada revisa primero qué piezas o peones del rival están sin defensa. Ya en 25.g3 podías capturar en a6.',
+    alts:[
+      {title:'26.Txa6', tags:[['move', 'Gana un peón']], notes:[
+        'Posición antes de 26.De3. La flecha naranja muestra la jugada propuesta.',
+        '<b>26.Txa6</b> Capturas el peón de a6, que no tenía defensa. Ganas material.',
+        '<b>26…Ce4</b> El caballo negro se centraliza.',
+        '<b>27.Dc6</b> Tu dama ocupa c6 y presiona el peón de b5.',
+        '<b>27…Dc8</b> Las negras ofrecen cambiar damas.',
+        '<b>28.Rg2</b> Pones el rey a salvo antes de decidir el cambio.',
+        '<b>28…f6</b> El peón echa al caballo de e5. Sigues con un peón de más (+2,35).']},
+      {title:'26.Tc7', tags:[['move', 'Torre en séptima']], notes:[
+        'Posición antes de 26.De3. La flecha naranja muestra la jugada propuesta.',
+        '<b>26.Tc7</b> La torre entra en la séptima fila y ataca f7.',
+        '<b>26…Db6</b> La dama negra se activa y ataca d4.',
+        '<b>27.Dc5</b> Defiendes d4 y ofreces cambiar damas.',
+        '<b>27…Dxc5</b> Cambio de damas.',
+        '<b>28.dxc5</b> Tu peón pasa a c5 y queda más cerca de coronar.',
+        '<b>28…Td2</b> La torre negra entra en tu segunda fila, pero tu torre de c7 y el peón de c5 son más activos (+1,40).']}],
+    compare:[['Peón de a6', 'Sigue vivo', 'Lo capturas', 'Sigue vivo'], ['Material', '=', '+1 peón', '='], ['Veredicto', 'Oportunidad perdida', '<b>Mejor opción</b>', 'Buena: torre en séptima']],
+    pick:'<b>Elegida: 26.Txa6</b>Gana un peón limpio. 26.Tc7 también mantiene la ventaja.'},
+  65: {short:'33.Dd3', mark:'??', badge:['danger', 'Error grave · −3,29'],
+    list:'La dama negra de c1 atacaba b2. Tras <b>33.Dd3</b> el peón quedó sin defensa y <b>…Dxb2</b> lo ganaba. Las negras no lo tomaron.',
+    listArrows:[['c1b2', 'threat']], listDanger:['b2'], tags:[['motif', 'Peón sin defensa'], ['piece', '♙ Peón b2']],
+    lineArrows:{0:[['c1b2', 'threat']], 1:[['c1b2', 'threat']]}, lineDanger:{1:['b2']},
+    notes:[
+      'Posición antes de tu jugada. La dama negra de c1 ataca tu peón de b2.',
+      '<b>33.Dd3</b> La dama se aleja: b2 queda sin defensa y no creas ninguna amenaza.',
+      '<b>33…Dxb2</b> Las negras ganan el peón de b2.',
+      '<b>34.Df3</b> Atacas f7 con la dama y el caballo.',
+      '<b>34…f6</b> El peón corta el ataque sobre f7 y amenaza tu caballo de e5.',
+      '<b>35.Cc6</b> El caballo se pone a salvo en c6.',
+      '<b>35…Dc3</b> La dama negra ofrece cambiar y ataca d4. Las negras van un peón arriba (−3,29).'],
+    summary:[['Tu jugada', '33.Dd3: retirar la dama'], ['Lo que permitía', '33…Dxb2: el peón de b2 quedaba sin defensa'], ['En la partida', 'Las negras jugaron 33…g5 y no tomaron el peón'], ['Evaluación', '0,00 con 33.Df3 → −3,29 tras 33.Dd3']],
+    lesson:'Cuando muevas la dama, revisa qué dejaba protegido. Si no puedes defenderlo, crea una amenaza mayor.',
+    alts:[
+      {title:'33.Df3', tags:[['move', 'Defensa indirecta']], notes:[
+        'Posición antes de 33.Dd3. La flecha naranja muestra la jugada propuesta.',
+        '<b>33.Df3</b> Defensa indirecta: si 33…Dxb2, 34.Dxf7+ es muy fuerte para ti.',
+        '<b>33…Dc7</b> La dama negra se retira.',
+        '<b>34.b4</b> Avanzas el peón: ahora lo defiende a3.',
+        '<b>34…Da7</b> La dama negra presiona d4.',
+        '<b>35.h4</b> Ganas espacio en el flanco de rey.',
+        '<b>35…Dc7</b> Posición igualada (0,00).']},
+      {title:'33.De2', tags:[['move', 'Defensa directa']], notes:[
+        'Posición antes de 33.Dd3. La flecha naranja muestra la jugada propuesta.',
+        '<b>33.De2</b> Defensa directa: la dama protege b2 por la segunda fila.',
+        '<b>33…Dc7</b> La dama negra se retira.',
+        '<b>34.h4</b> Ganas espacio en el flanco de rey.',
+        '<b>34…Db6</b> La dama negra ataca d4.',
+        '<b>35.Dd3</b> Defiendes d4 con la dama.',
+        '<b>35…Da7</b> Posición igualada (0,00).']}],
+    compare:[['Peón de b2', 'Sin defensa', 'Defensa indirecta (Dxf7+)', 'Defensa directa'], ['Material', '−1 peón', '=', '='], ['Veredicto', 'Pierdes un peón', '<b>Mejor opción</b>: más activa', 'Igual de sólida, más simple']],
+    pick:'<b>Elegida: 33.Df3</b>Defiende b2 con una amenaza sobre f7. 33.De2 es la defensa más sencilla.'},
+};
+const MINOR = [
+  {ply:9, label:'5.Ag5 · 6.Dd2 · 8.e3', text:'Imprecisiones de apertura (−0,5 a −0,6).'},
+  {ply:29, label:'15.Tfe1', text:'Imprecisión (−0,63): 15.Tfd1 era más precisa.'},
+  {ply:49, label:'25.g3', text:'Error (−1,33): ya podías ganar el peón de a6.'},
+  {ply:57, label:'29.Rf1', text:'Imprecisión (−0,73): permitía …Dh1+.'},
+  {ply:69, label:'35.Dd3', text:'Error (−1,98): 35.Dh5, presionando h6, era mejor.'},
+  {ply:93, label:'47.f3 … 54.Rd3', text:'La posición ya estaba perdida (−6,7 o peor): esos errores no cambian el resultado.'},
+];
+const OX = 1760, OSTEP = 270;
+const otherLabel = ply => ply === 89 ? '45.Cc7' : OTHER[ply].short;
+const othersBottom = () => Math.max(60, ...[...frames.values()].filter(f => f.id.startsWith('o')).map(f => f.rect.y + f.rect.h + 110));
+const oOrigin = (kind, ply) => ({n:kind, text:state.queries[ply ? `${kind}:${ply}` : kind] || PROMPTS[kind](ply)});
+function buildOthersList(instant) {
+  addFrame('olist', 'Consulta 4 · Otros errores', 'línea de tiempo de tus errores importantes');
+  [...OTHER_PLIES, 89].forEach((ply, i) => {
+    const pos = P[ply];
+    if (ply === 89) {
+      addNode('o89', {x:OX + i * OSTEP, y:110, w:220, kind:'Ya analizado', title:'45.Cc7?? · el caballo', frame:'olist', instant, delay:i * 140, mm:'danger', ply:89, flow:'knight', origin:oOrigin(4),
+        body:`${boardHTML(pos, {size:196, arrows:[[pos.uci, 'move'], ['d5c7', 'threat']], danger:['c7']})}<p class="note">Perdiste el caballo sin compensación. Ya tiene su propio análisis.</p><div class="tags"><button type="button" class="tag move" data-goto-knight="1">Ir al análisis del caballo ↗</button></div>`});
+      return;
+    }
+    const o = OTHER[ply], od = OD[ply];
+    addNode('o' + ply, {x:OX + i * OSTEP, y:110, w:244, kind:'Error ' + (i + 1), title:moveLabel(ply, pos.san) + o.mark, frame:'olist', instant, delay:i * 140, mm:o.badge[0] === 'danger' ? 'danger' : '', ply, flow:'others', origin:oOrigin(4),
+      body:`<div class="move-title"><span class="badge ${o.badge[0]}">${o.badge[1]}</span><span class="evalline">${fmt(od.alternatives[0].eval)} → ${fmt(od.played.eval)}</span></div>${boardHTML(pos, {size:220, arrows:[[pos.uci, 'move'], ...o.listArrows], danger:o.listDanger})}<p class="note">${o.list}</p><div class="tags">${o.tags.map(t => `<span class="tag ${t[0]}">${t[1]}</span>`).join('')}<button type="button" class="tag" data-here="${ply}" title="Elegir este error para «Explícame mi error aquí»">📍 Elegir aquí</button></div>`});
+  });
+  const rows = MINOR.map(m => `<tr><td><button type="button" class="linkish" data-open-ply="${m.ply}">${m.label}</button></td><td>${m.text}</td></tr>`).join('');
+  addNode('ominor', {x:OX + 4 * OSTEP - 20, y:110, w:340, kind:'Otros momentos', title:'Errores menores', frame:'olist', instant, delay:600, origin:oOrigin(4),
+    body:`<table class="summary"><thead><tr><th>Jugada</th><th>Qué pasó</th></tr></thead><tbody>${rows}</tbody></table><p class="note">Pulsa una jugada para verla en la lista.</p>`});
+  edges.push({from:'o31', to:'o51', cls:''}, {from:'o51', to:'o65', cls:''}, {from:'o65', to:'o89', cls:''}, {from:'o89', to:'ominor', cls:'dashed'});
+}
+function legendFor(ply) { return LEGEND.replace('</div>', ply === 51 ? '<span><i class="l-chance"></i>oportunidad</span></div>' : '</div>'); }
+function buildExplain(ply, instant) {
+  updateFrames();
+  const o = OTHER[ply], od = OD[ply], y = othersBottom(), id = 'x' + ply;
+  addFrame('ox' + ply, `Consulta 5 · Explicación de ${o.short}`, 'mi error aquí');
+  addNode(id, {x:OX, y, w:336, kind:'Explicación', title:`${moveLabel(ply, P[ply].san)}${o.mark} · ${ply === 51 ? 'lo que dejaste pasar' : 'lo que permitía'}`, frame:'ox' + ply, instant, mm:'danger', navigable:true, ply, flow:'others', origin:oOrigin(5, ply),
+    body:`<div class="navhost">${NAV_HTML}${legendFor(ply)}<div class="step-text" aria-live="polite"></div></div><div class="tags">${o.tags.map(t => `<span class="tag ${t[0]}">${t[1]}</span>`).join('')}</div>`});
+  const line = od.played.line;
+  makeNav(id, nodes.get(id).el.querySelector('.navhost'), {line, idx:1, size:312,
+    count: k => k ? moveLabel(ply - 1 + k, line[k].san) : 'Antes',
+    caption: k => o.notes[k] || '',
+    arrows: k => [...(k ? [[line[k].uci, 'move']] : []), ...(o.lineArrows[k] || []), ...(k < line.length - 1 ? [[line[k + 1].uci, 'next']] : [])],
+    danger: k => o.lineDanger[k] || []});
+  addNode('xs' + ply, {x:OX + 370, y, w:430, kind:'Resumen', title:`Qué pasó en ${o.short}`, frame:'ox' + ply, instant, delay:200, ply, flow:'others', origin:oOrigin(5, ply),
+    body:`<table class="summary"><tbody>${o.summary.map(r => `<tr><td><b>${r[0]}</b></td><td>${r[1]}</td></tr>`).join('')}</tbody></table><div class="lesson"><b>Señal de riesgo</b>${o.lesson}</div><div class="tags"><button type="button" class="tag" data-open-ply="${ply}">Ver en la lista ↗</button></div>`});
+  edges.push({from:'o' + ply, to:id, cls:'bad', label:'explicación'}, {from:id, to:'xs' + ply, cls:'dashed'});
+  state.lastNav = id;
+}
+function buildOtherAlts(ply, instant) {
+  updateFrames();
+  const o = OTHER[ply], od = OD[ply], y = othersBottom();
+  addFrame('oa' + ply, `Consulta 6 · Alternativas a ${o.short}`, 'desde la posición antes de tu jugada');
+  od.alternatives.forEach((alt, i) => {
+    const info = o.alts[i], id = `a${i + 1}_${ply}`;
+    addNode(id, {x:OX + i * 370, y, w:336, kind:`Alternativa ${i + 1}`, title:`${info.title} (${fmt(alt.eval)})`, frame:'oa' + ply, instant, delay:i * 160, mm:'alt', navigable:true, ply, flow:'others', origin:oOrigin(6, ply),
+      body:`<div class="navhost">${NAV_HTML}${LEGEND}<div class="step-text" aria-live="polite"></div></div><div class="tags">${info.tags.map(t => `<span class="tag ${t[0]}">${t[1]}</span>`).join('')}</div>`});
+    makeNav(id, nodes.get(id).el.querySelector('.navhost'), {line:alt.line, idx:0, size:312,
+      count: k => k ? moveLabel(ply - 1 + k, alt.line[k].san) : 'Antes',
+      caption: k => info.notes[k] || '',
+      arrows: k => [...(k ? [[alt.line[k].uci, 'move']] : []), ...(k < alt.line.length - 1 ? [[alt.line[k + 1].uci, 'next']] : [])]});
+  });
+  const evals = [od.played.eval, od.alternatives[0].eval, od.alternatives[1].eval];
+  addNode('c_' + ply, {x:OX + 740, y, w:470, kind:'Comparar', title:`${o.short} contra las alternativas`, frame:'oa' + ply, instant, delay:380, ply, flow:'others', origin:oOrigin(6, ply),
+    body:`<table class="summary compare"><thead><tr><th>Criterio</th><th><button type="button" class="linkish" data-focus="x${ply}">${o.short}${o.mark}</button></th><th class="best-col"><button type="button" class="linkish" data-focus="a1_${ply}">${o.alts[0].title}</button></th><th><button type="button" class="linkish" data-focus="a2_${ply}">${o.alts[1].title}</button></th></tr></thead><tbody>
+      ${o.compare.slice(0, -1).map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('')}
+      <tr><td>Stockfish</td>${evals.map((e, i) => `<td class="num ${i === 0 ? 'ko' : i === 1 ? 'ok' : ''}">${fmt(e)}</td>`).join('')}</tr>
+      <tr class="best">${o.compare.at(-1).map(c => `<td>${c}</td>`).join('')}</tr></tbody></table>
+      <div class="lesson">${o.pick}</div>`});
+  edges.push({from:'x' + ply, to:'a1_' + ply, cls:'branch', label:'alternativa 1'}, {from:'x' + ply, to:'a2_' + ply, cls:'branch', label:'alternativa 2'}, {from:'a2_' + ply, to:'c_' + ply, cls:'dashed'});
+  state.lastNav = 'a1_' + ply;
+}
+
 /* ---------- Vista: desplazar, acercar, encuadrar ---------- */
 function applyView() {
   world.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`;
@@ -388,22 +573,36 @@ const IDX_ITEMS = [
   {label:'Alternativa 2 · Cc5', target:'alt2', step:3},
   {label:'Comparar alternativas', target:'n-cmp', step:3},
 ];
+function idxItems(items) {
+  return items.map(it => `<li><button type="button" class="idx-item${it.done ? '' : ' pending'}${it.child ? ' child' : ''}" ${it.done ? `data-target="${it.target}"` : `data-prompt="${it.n}"${it.ply ? ` data-ply="${it.ply}"` : ''} title="Se genera con la consulta ${it.n}"`}><span class="dot"></span>${it.label}${it.done ? '' : `<span class="hint">consulta ${it.n}</span>`}</button></li>`).join('');
+}
 function buildIndex() {
   const nav = $('indexNav');
   let html = '';
-  if (!state.step) html += '<p class="index-empty">El índice se llenará con tus consultas. Cada pieza perdida será una sección con su error, resumen y alternativas.</p>';
-  else {
+  if (!state.step && !state.listed) html += '<p class="index-empty">El índice se llenará con tus consultas. Cada pieza perdida o error será una sección con su explicación, resumen y alternativas.</p>';
+  if (state.step) {
     html += `<div class="idx-group"><button type="button" class="idx-title" data-target="frame:f1"><span>Perdió</span><span class="idx-piece" aria-label="caballo">♘</span><span class="idx-badge">45…Cxc7</span></button><ul class="idx-items">`;
-    html += `<li><button type="button" class="idx-item" data-target="n-end"><span class="dot"></span>Desenlace</button></li>`;
-    IDX_ITEMS.forEach(it => {
-      const done = state.step >= it.step;
-      html += `<li><button type="button" class="idx-item${done ? '' : ' pending'}" ${done ? `data-target="${it.target}"` : `data-prompt="${it.step}" title="Se genera con la consulta ${it.step}"`}><span class="dot"></span>${it.label}${done ? '' : `<span class="hint">consulta ${it.step}</span>`}</button></li>`;
-    });
+    html += idxItems([{label:'Desenlace', target:'n-end', done:true}, ...IDX_ITEMS.map(it => ({...it, n:it.step, done:state.step >= it.step}))]);
     html += '</ul></div>';
   }
-  html += `<div class="idx-group example" title="Ejemplo de cómo se agruparía otra pieza perdida"><button type="button" class="idx-title" data-example="1"><span>Perdió</span><span class="idx-piece" aria-label="dama">♕</span><span class="idx-badge">ejemplo</span></button><ul class="idx-items">${['Antes (el error)', 'Resumen', 'Alternativa 1', 'Alternativa 2', 'Comparar alternativas'].map(l => `<li><button type="button" class="idx-item pending" data-example="1"><span class="dot"></span>${l}</button></li>`).join('')}</ul></div>`;
+  if (state.listed) {
+    OTHER_PLIES.forEach(ply => {
+      const o = OTHER[ply], ex = state.explained.includes(ply), al = state.alts.includes(ply);
+      html += `<div class="idx-group${state.here === ply ? ' here' : ''}"><button type="button" class="idx-title" data-target="o${ply}"><span>Error</span><span class="idx-move">${o.short}${o.mark}</span><span class="idx-badge ${o.badge[0]}">${o.badge[1].split(' · ')[1]}</span></button><ul class="idx-items">`;
+      html += idxItems([
+        {label:'Explicación', target:'x' + ply, n:5, ply, done:ex},
+        {label:'Resumen', target:'xs' + ply, n:5, ply, done:ex},
+        {label:`Alternativa 1 · ${o.alts[0].title.replace(/^\d+\./, '')}`, target:'a1_' + ply, n:6, ply, done:al},
+        {label:`Alternativa 2 · ${o.alts[1].title.replace(/^\d+\./, '')}`, target:'a2_' + ply, n:6, ply, done:al},
+        {label:'Comparar alternativas', target:'c_' + ply, n:6, ply, done:al}]);
+      html += '</ul></div>';
+    });
+    html += `<div class="idx-group"><button type="button" class="idx-title" data-target="ominor"><span>Errores menores</span><span class="idx-badge neutral">${MINOR.length}</span></button></div>`;
+  } else {
+    html += `<div class="idx-group example" title="Ejemplo de cómo se agruparía otra pieza perdida"><button type="button" class="idx-title" data-example="1"><span>Perdió</span><span class="idx-piece" aria-label="dama">♕</span><span class="idx-badge">ejemplo</span></button><ul class="idx-items">${['Antes (el error)', 'Resumen', 'Alternativa 1', 'Alternativa 2', 'Comparar alternativas'].map(l => `<li><button type="button" class="idx-item pending" data-example="1"><span class="dot"></span>${l}</button></li>`).join('')}</ul></div>`;
+  }
   nav.innerHTML = html;
-  $('indexCount').textContent = state.step ? `${state.step} de 3 consultas` : 'sin consultas';
+  $('indexCount').textContent = state.log.length ? `${state.log.length} ${state.log.length === 1 ? 'consulta' : 'consultas'}` : 'sin consultas';
   updateActive();
 }
 let activeQueued = false;
@@ -428,7 +627,7 @@ function updateActive() {
 $('indexNav').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.target) focusTarget(b.dataset.target);
-  else if (b.dataset.prompt) { usePrompt(+b.dataset.prompt); toast('Esta sección aparecerá al enviar la consulta sugerida. La dejé en tu cuadro de consulta.'); }
+  else if (b.dataset.prompt) { if (b.dataset.ply) setHere(+b.dataset.ply); usePrompt(+b.dataset.prompt); toast('Esta sección aparecerá al enviar la consulta sugerida. La dejé en tu cuadro de consulta.'); }
   else if (b.dataset.example) toast('Ejemplo: si hubieras perdido la dama, su análisis se agruparía aquí con la misma estructura. En esta partida la dama se cambió en 38…Dxf3+ 39.Rxf3.');
 });
 
@@ -437,7 +636,12 @@ function select(id) {
   if (state.selected === id) return;
   if (state.selected && nodes.get(state.selected)) nodes.get(state.selected).el.classList.remove('selected');
   state.selected = id;
-  if (id && nodes.get(id)) { nodes.get(id).el.classList.add('selected'); if (navs.has(id)) state.lastNav = id; }
+  if (id && nodes.get(id)) {
+    const n = nodes.get(id);
+    n.el.classList.add('selected'); if (navs.has(id)) state.lastNav = id;
+    if (n.flow === 'others' && n.ply) setHere(n.ply);
+    else if (n.flow === 'knight' || /^(n-end|e\d+|alt\d|n-sum|n-cmp)$/.test(id)) { state.flow = 'knight'; if (state.here !== 89) { state.here = 89; renderPrompts(); } }
+  }
   renderMinimap();
 }
 function activeNav() {
@@ -504,6 +708,8 @@ world.addEventListener('click', e => {
   if (act) { const c = node.classList.toggle('collapsed'); act.textContent = c ? '+' : '–'; act.setAttribute('aria-expanded', String(!c)); refresh(); return; }
   const f = e.target.closest('[data-focus]'); if (f) return focusTarget(f.dataset.focus);
   const o = e.target.closest('[data-open-ply]'); if (o) return openMoves(+o.dataset.openPly);
+  const h = e.target.closest('[data-here]'); if (h) { setHere(+h.dataset.here); return toast(`Elegiste ${otherLabel(+h.dataset.here)}: «Explícame mi error aquí» se referirá a esta jugada.`); }
+  if (e.target.closest('[data-goto-knight]')) return state.step ? focusTarget(state.step >= 2 ? 'e89' : 'n-end') : submit(PROMPTS[1]('caballo'), {intent:1});
   const ed = e.target.closest('[data-edge]'); if (ed) edges[+ed.dataset.edge].action();
 });
 world.addEventListener('focusin', e => {
@@ -518,22 +724,42 @@ addEventListener('resize', () => { syncFooter(); renderMinimap(); });
 syncFooter();
 
 /* ---------- Consultas sugeridas ---------- */
-function promptHTML(n) {
-  const text = n === 1
-    ? `Hola IAjedrez, estaba jugando ajedrez y en determinado momento perdí mi <span class="slot" data-slot="1" title="Pieza sugerida por IAjedrez según tu partida. Pulsa para cambiarla.">${esc(state.piece)} ▾</span>, ¿me ayudas?`
-    : esc(PROMPTS[n]());
-  const cls = state.step >= n ? 'done' : state.step === n - 1 ? 'next' : 'locked';
-  const locked = cls === 'locked';
-  return `<div class="prompt ${cls}"><button type="button" class="prompt-run" data-run="${n}" ${locked ? `disabled title="Primero completa la consulta ${n - 1}"` : ''}><span class="step-num">${state.step >= n ? '✓' : n}</span><span>${text}</span></button><span class="prompt-tools">${n === 1 ? `<button type="button" data-slot="1" title="Cambiar la pieza" aria-label="Cambiar la pieza de la consulta 1">${(LOSSES.find(l => l.key === state.piece) || LOSSES[0]).glyph}▾</button>` : ''}<button type="button" data-copy="${n}" title="Copiar consulta" aria-label="Copiar consulta ${n}">⧉</button><button type="button" data-paste="${n}" title="Pegar en el cuadro para editarla" aria-label="Pegar consulta ${n} en el cuadro">✎</button></span></div>`;
+function setHere(ply) {
+  if (state.here === ply && state.flow === 'others') return;
+  state.here = ply; state.flow = ply === 89 ? 'knight' : 'others'; save(); renderPrompts(); buildIndex();
 }
-function renderPrompts() { $('promptList').innerHTML = [1, 2, 3].map(promptHTML).join(''); }
-function usePrompt(n) { const i = $('queryInput'); i.value = PROMPTS[n](state.piece); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+const PROMPT_GROUPS = [['Pieza perdida', [1, 2, 3]], ['Otros errores', [4, 5, 6]]];
+function explainedHere() { return state.here === 89 ? state.step >= 2 : state.explained.includes(state.here); }
+function promptStatus(n) {
+  if (n <= 3) return state.step >= n ? 'done' : state.step === n - 1 ? 'open' : 'locked';
+  if (n === 4) return state.listed ? 'done' : 'open';
+  if (n === 5) return !state.listed ? 'locked' : explainedHere() ? 'done' : 'open';
+  return !state.listed || !explainedHere() ? 'locked' : (state.here === 89 ? state.step >= 3 : state.alts.includes(state.here)) ? 'done' : 'open';
+}
+function promptText(n) { return n <= 3 ? PROMPTS[n](state.piece) : PROMPTS[n](state.here); }
+function promptHTML(n, next) {
+  const st = promptStatus(n), slot = (txt, kind, title) => `<span class="slot" data-slot="${kind}" title="${title}">${txt} ▾</span>`;
+  const here = slot(`📍 ${otherLabel(state.here)}`, 'here', 'Jugada a la que se refiere «aquí». Pulsa para cambiarla o selecciona un error en el lienzo.');
+  const text = n === 1 ? `Hola IAjedrez, estaba jugando ajedrez y en determinado momento perdí mi ${slot(esc(state.piece), 'piece', 'Pieza sugerida por IAjedrez según tu partida. Pulsa para cambiarla.')}, ¿me ayudas?`
+    : n === 5 ? `Explícame mi error aquí ${here}` : n === 6 ? `Dame dos alternativas ${here}` : esc(PROMPTS[n]());
+  const need = n === 5 ? 'Primero pregunta qué otros errores cometiste' : n === 6 ? `Primero pide que te explique ${otherLabel(state.here)}` : `Primero completa la consulta ${n - 1}`;
+  const cls = st === 'open' && n === next ? 'next' : st;
+  const slotTool = n === 1 ? `<button type="button" data-slot="piece" title="Cambiar la pieza" aria-label="Cambiar la pieza de la consulta 1">${(LOSSES.find(l => l.key === state.piece) || LOSSES[0]).glyph}▾</button>`
+    : n >= 5 ? `<button type="button" data-slot="here" title="Cambiar la jugada" aria-label="Cambiar la jugada de la consulta ${n}">📍▾</button>` : '';
+  return `<div class="prompt ${cls}"><button type="button" class="prompt-run" data-run="${n}" ${st === 'locked' ? `disabled title="${need}"` : ''}><span class="step-num">${st === 'done' ? '✓' : n}</span><span>${text}</span></button><span class="prompt-tools">${slotTool}<button type="button" data-copy="${n}" title="Copiar consulta" aria-label="Copiar consulta ${n}">⧉</button><button type="button" data-paste="${n}" title="Pegar en el cuadro para editarla" aria-label="Pegar consulta ${n} en el cuadro">✎</button></span></div>`;
+}
+function renderPrompts() {
+  const next = [1, 2, 3, 4, 5, 6].find(n => promptStatus(n) === 'open');
+  $('promptList').innerHTML = PROMPT_GROUPS.map(([label, ns]) => `<div class="prompt-group"><span class="group-label">${label}</span>${ns.map(n => promptHTML(n, next)).join('')}</div>`).join('');
+  syncFooter();
+}
+function usePrompt(n) { const i = $('queryInput'); i.value = promptText(n); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 $('promptList').addEventListener('click', e => {
   const slot = e.target.closest('[data-slot]');
   if (slot) { e.stopPropagation(); return openSlotMenu(slot); }
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.run) submit(PROMPTS[b.dataset.run](state.piece));
-  else if (b.dataset.copy) copyText(PROMPTS[b.dataset.copy](state.piece));
+  if (b.dataset.run) submit(promptText(+b.dataset.run), {intent:+b.dataset.run, ply:state.here});
+  else if (b.dataset.copy) copyText(promptText(+b.dataset.copy));
   else if (b.dataset.paste) { usePrompt(+b.dataset.paste); toast('Consulta pegada: puedes editarla antes de enviarla.'); }
 });
 async function copyText(t) {
@@ -541,6 +767,9 @@ async function copyText(t) {
   catch { $('queryInput').value = t; $('queryInput').select(); toast('No pude copiar automáticamente: la dejé seleccionada en el cuadro.'); }
 }
 let slotMenu = null;
+function hereItems() {
+  return `<li class="ac-head">¿A qué jugada te refieres con «aquí»?</li>` + [...OTHER_PLIES, 89].map(ply => `<li role="option" data-here-pick="${ply}" aria-selected="${ply === state.here}"><span class="ac-piece">📍</span><b>${otherLabel(ply)}</b><span class="ac-note">${ply === 89 ? 'el caballo (ya analizado)' : OTHER[ply].badge[1]}</span></li>`).join('');
+}
 function lossItems() {
   return `<li class="ac-head">Sugeridas por IAjedrez según tu partida</li>` + LOSSES.map((l, i) => `<li role="option" data-piece="${l.key}" aria-selected="${i === 0}"><span class="ac-piece">${l.glyph}</span><b>${l.key}</b><span class="ac-note">${l.note}</span></li>`).join('');
 }
@@ -548,12 +777,14 @@ function openSlotMenu(slot) {
   closeSlotMenu();
   slotMenu = document.createElement('ul');
   slotMenu.className = 'slot-menu'; slotMenu.setAttribute('role', 'listbox');
-  slotMenu.innerHTML = lossItems();
+  slotMenu.innerHTML = slot.dataset.slot === 'here' ? hereItems() : lossItems();
   document.body.appendChild(slotMenu);
   const r = slot.getBoundingClientRect();
   slotMenu.style.left = Math.min(r.left, innerWidth - slotMenu.offsetWidth - 10) + 'px';
   slotMenu.style.top = r.top - slotMenu.offsetHeight - 6 + 'px';
   slotMenu.addEventListener('click', ev => {
+    const hp = ev.target.closest('[data-here-pick]');
+    if (hp) { setHere(+hp.dataset.herePick); return closeSlotMenu(); }
     const li = ev.target.closest('[data-piece]'); if (!li) return;
     state.piece = li.dataset.piece; save(); renderPrompts(); closeSlotMenu();
   });
@@ -600,12 +831,19 @@ ac.addEventListener('mousedown', e => { const li = e.target.closest('[data-i]');
 $('queryForm').addEventListener('submit', e => { e.preventDefault(); if (input.value.trim()) submit(input.value.trim()); });
 
 /* ---------- Simulación de la IA ---------- */
+function plyFromText(t) {
+  const m = t.match(/\b(\d{1,2})\s*(?:\.|…|\.\.\.)?\s*([a-z]*\d?)/);
+  if (!m) return null;
+  return [...OTHER_PLIES, 89].find(ply => Math.ceil(ply / 2) === +m[1]) || null;
+}
 function detect(text) {
-  const t = norm(text);
+  const t = norm(text), ply = plyFromText(t);
   const piece = LOSSES.find(l => SYN[l.key].test(t));
+  if (/otros errores|otro error|mas errores|demas errores|que errores|cuales errores|errores comet/.test(t)) return {intent:4};
   if (/perd/.test(t)) return {intent:1, piece};
-  if (/alternativ|pude haber|podria haber|pude hacer|candidat|otra jugada|otras jugadas|mejor jugada/.test(t)) return {intent:3};
-  if (/equivoq|error|que juge|que jugue|explica|falle|fallo|en que me/.test(t)) return {intent:2};
+  const others = ply ? ply !== 89 : state.flow === 'others' || /aqui/.test(t);
+  if (/alternativ|pude haber|podria haber|pude hacer|candidat|otra jugada|otras jugadas|mejor jugada/.test(t)) return others ? {intent:6, ply} : {intent:3};
+  if (/aqui|equivoq|error|que juge|que jugue|explica|falle|fallo|en que me/.test(t)) return others ? {intent:5, ply} : {intent:2};
   if (piece) return {intent:1, piece};
   return {intent:0};
 }
@@ -619,22 +857,39 @@ function showStatus(html, {spinner = false, persist = false, actions = ''} = {})
 }
 $('aiStatus').addEventListener('click', e => {
   if (e.target.closest('.x')) $('aiStatus').hidden = true;
-  const r = e.target.closest('[data-run]'); if (r) submit(PROMPTS[r.dataset.run]('caballo'), {piece:'caballo'});
+  const r = e.target.closest('[data-run]'); if (!r) return;
+  const n = +r.dataset.run, ply = r.dataset.ply ? +r.dataset.ply : state.here;
+  submit(n <= 3 ? PROMPTS[n]('caballo') : PROMPTS[n](ply), {intent:n, ply, piece:n === 1 ? 'caballo' : undefined});
 });
-async function submit(text, {piece} = {}) {
+async function simulate(key, thinking, build, done, focus) {
+  state.busy = true;
+  input.value = '';
+  for (const m of thinking) { showStatus(m, {spinner:true}); await wait(reduced ? 80 : 520); }
+  build(false);
+  state.log.push(key);
+  save();
+  $('empty').hidden = true;
+  renderPrompts(); buildIndex(); updateFrames(); refresh();
+  focusTarget(focus);
+  showStatus(done);
+  state.busy = false;
+}
+async function submit(text, {piece, intent, ply} = {}) {
   if (state.busy) return;
   hideAc();
-  const d = detect(text);
-  if (d.intent === 1) {
+  const d = intent ? {intent, ply, piece:LOSSES.find(l => SYN[l.key].test(norm(text)))} : detect(text);
+  const n = d.intent;
+  if (n >= 4) return submitOthers(text, n, d.ply);
+  if (n === 1) {
     if (d.piece && !d.piece.lost) {
       return showStatus(`Revisé la partida. ${d.piece.msg} La pieza que perdiste sin compensación fue el <b>caballo</b> (45…Cxc7).`,
         {persist:true, actions:' <button type="button" class="tag move" data-run="1">Analizar el caballo</button>'});
     }
     if (!d.piece) { input.value = text.replace(/\s*$/, ' '); input.focus(); showAc(); return showStatus('¿Qué pieza perdiste? Te sugiero las de tu partida en el cuadro de consulta.'); }
-    state.piece = piece || (d.piece ? d.piece.key : 'caballo');
+    state.piece = piece || d.piece.key;
   }
-  const n = d.intent;
-  if (!n) return showStatus('En este prototipo respondo a las consultas del análisis: qué perdiste, en qué te equivocaste y qué alternativas tenías. Prueba con una consulta sugerida.');
+  if (!n) return showStatus('En este prototipo respondo a las consultas del análisis: qué perdiste, qué otros errores cometiste, en qué te equivocaste y qué alternativas tenías. Prueba con una consulta sugerida.');
+  state.flow = 'knight';
   if (state.step >= n) { focusTarget(FOCUS[n]); return showStatus('Esa respuesta ya está en el lienzo; te llevé a ella.'); }
   if (n > state.step + 1) {
     const need = state.step + 1;
@@ -642,19 +897,35 @@ async function submit(text, {piece} = {}) {
     return showStatus(need === 1 ? 'Primero cuéntame qué pieza perdiste para ubicar el desenlace.' : 'Antes de buscar alternativas revisemos en qué te equivocaste.',
       {persist:true, actions:` <button type="button" class="tag move" data-run="${need}">Hacer la consulta ${need}</button>`});
   }
-  state.busy = true;
-  input.value = '';
   state.queries[n] = text;
-  for (const m of THINK[n]) { showStatus(m, {spinner:true}); await wait(reduced ? 80 : 520); }
-  BUILD[n](false);
-  state.step = n;
-  save();
-  $('empty').hidden = true;
-  renderPrompts(); buildIndex(); updateFrames(); refresh();
-  focusTarget(FOCUS[n]);
-  showStatus(DONE[n]);
-  state.busy = false;
+  await simulate({k:n}, THINK[n], inst => { BUILD[n](inst); state.step = n; }, DONE[n], FOCUS[n]);
 }
+async function submitOthers(text, n, ply) {
+  ply = ply || state.here;
+  if (n === 4) {
+    if (state.listed) { focusTarget('frame:olist'); return showStatus('Esa respuesta ya está en el lienzo; te llevé a ella.'); }
+    state.queries[4] = text;
+    return simulate({k:4}, THINK[4], inst => { buildOthersList(inst); state.listed = true; }, DONE[4], 'frame:olist');
+  }
+  if (!state.listed) return showStatus('Primero busquemos qué otros errores cometiste.', {persist:true, actions:' <button type="button" class="tag move" data-run="4">¿Qué otros errores cometí?</button>'});
+  setHere(ply);
+  if (ply === 89) {  // «aquí» es el caballo: ya tiene su propio flujo (consultas 2 y 3)
+    const k = n === 5 ? 2 : 3;
+    return submit(PROMPTS[k](), {intent:k});
+  }
+  const short = OTHER[ply].short;
+  if (n === 5) {
+    if (state.explained.includes(ply)) { focusTarget('x' + ply); return showStatus(`La explicación de ${short} ya está en el lienzo; te llevé a ella.`); }
+    state.queries[`5:${ply}`] = text;
+    return simulate({k:5, ply}, THINK[5](ply), inst => { buildExplain(ply, inst); state.explained.push(ply); }, DONE[5](ply), 'frame:ox' + ply);
+  }
+  if (!state.explained.includes(ply)) return showStatus(`Antes de buscar alternativas veamos qué pasó en ${short}.`, {persist:true, actions:` <button type="button" class="tag move" data-run="5" data-ply="${ply}">Explícame ${short}</button>`});
+  if (state.alts.includes(ply)) { focusTarget('a1_' + ply); return showStatus(`Las alternativas a ${short} ya están en el lienzo; te llevé a ellas.`); }
+  state.queries[`6:${ply}`] = text;
+  return simulate({k:6, ply}, THINK[6](ply), inst => { buildOtherAlts(ply, inst); state.alts.push(ply); }, DONE[6](ply), 'frame:oa' + ply);
+}
+const REPLAY = {1:() => { BUILD[1](true); state.step = 1; }, 2:() => { BUILD[2](true); state.step = 2; }, 3:() => { BUILD[3](true); state.step = 3; },
+  4:() => { buildOthersList(true); state.listed = true; }, 5:ply => { buildExplain(ply, true); state.explained.push(ply); }, 6:ply => { buildOtherAlts(ply, true); state.alts.push(ply); }};
 
 /* ---------- Lista de jugadas (exploración libre) ---------- */
 function buildMoves() {
@@ -695,18 +966,18 @@ $('helpBtn').onclick = openHelp; $('helpClose').onclick = closeHelp;
 $('helpModal').addEventListener('click', e => { if (e.target === $('helpModal')) closeHelp(); });
 let toastTimer = 0;
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 4200); }
-function save() { try { localStorage.setItem(STORE, JSON.stringify({step:state.step, piece:state.piece, queries:state.queries})); } catch {} }
+function save() { try { localStorage.setItem(STORE, JSON.stringify({v:2, piece:state.piece, queries:state.queries, here:state.here, flow:state.flow, log:state.log})); } catch {} }
 function clearCanvas() {
   nodes.forEach(n => n.el.remove()); frames.forEach(f => f.el.remove());
   nodes.clear(); frames.clear(); edges = [];
   [...navs.keys()].forEach(k => { if (k !== 'explorer') navs.delete(k); });
-  state.step = 0; state.queries = {}; state.selected = null; state.lastNav = null;
+  Object.assign(state, {step:0, queries:{}, selected:null, lastNav:null, listed:false, explained:[], alts:[], here:31, flow:'knight', log:[]});
   $('empty').hidden = false; $('aiStatus').hidden = true;
   renderPrompts(); buildIndex(); refresh();
   Object.assign(view, {x:40, y:40, k:1}); applyView();
 }
 $('resetBtn').onclick = () => {
-  if (state.step && !confirm('¿Reiniciar el lienzo? Se borrarán los nodos generados por tus consultas.')) return;
+  if (state.log.length && !confirm('¿Reiniciar el lienzo? Se borrarán los nodos generados por tus consultas.')) return;
   clearCanvas(); localStorage.removeItem(STORE); toast('Lienzo reiniciado.');
 };
 
@@ -715,12 +986,14 @@ $('gameChip').textContent = `${D.white} (${D.whiteElo}) vs ${D.black} (${D.black
 buildMoves();
 try {
   const saved = JSON.parse(localStorage.getItem(STORE) || 'null');
-  if (saved && saved.step) {
+  if (saved) {
     state.piece = saved.piece || 'caballo'; state.queries = saved.queries || {};
-    for (let n = 1; n <= saved.step; n++) { BUILD[n](true); updateFrames(); }
-    state.step = saved.step; $('empty').hidden = true;
+    const log = saved.log || Array.from({length:saved.step || 0}, (_, i) => ({k:i + 1}));  // formato anterior
+    log.forEach(e => { REPLAY[e.k](e.ply); updateFrames(); state.log.push(e); });
+    if (saved.here) state.here = saved.here; if (saved.flow) state.flow = saved.flow;
+    if (state.log.length) $('empty').hidden = true;
   }
-} catch {}
+} catch (err) { console.warn('No se pudo restaurar el lienzo', err); }
 renderPrompts(); buildIndex(); updateFrames(); renderEdges(); applyView(); renderMinimap();
-if (state.step) fitAll(false);
+if (state.log.length) fitAll(false);
 })();

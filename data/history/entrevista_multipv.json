@@ -1,0 +1,109 @@
+{
+ "engine": "Stockfish 19",
+ "depth": 19,
+ "date": "2026-12-17",
+ "positions": {
+  "31": [
+   {
+    "cp_white": 10,
+    "pv": [
+     "e1e2",
+     "f6e4",
+     "d2e1",
+     "e4c3",
+     "c1c3",
+     "c8c3",
+     "e1c3",
+     "f8c8",
+     "c3e1",
+     "b6c4"
+    ],
+    "san": "16. Re2 Ne4 17. Qe1 Nxc3 18. Rxc3 Rxc3 19. Qxc3 Rc8 20. Qe1 Nc4"
+   },
+   {
+    "cp_white": 7,
+    "pv": [
+     "d2d1",
+     "f6e4",
+     "d1b3",
+     "e4c3",
+     "c1c3",
+     "c8c3",
+     "b3c3",
+     "f8c8",
+     "c3b3",
+     "b7c6"
+    ],
+    "san": "16. Qd1 Ne4 17. Qb3 Nxc3 18. Rxc3 Rxc3 19. Qxc3 Rc8 20. Qb3 Bc6"
+   }
+  ],
+  "51": [
+   {
+    "cp_white": 230,
+    "pv": [
+     "c6a6",
+     "d8c8",
+     "a6c6",
+     "c8c6",
+     "c1c6",
+     "b8a7",
+     "d4d5",
+     "a7a5",
+     "c6c8",
+     "g8h7"
+    ],
+    "san": "26. Rxa6 Rc8 27. Rc6 Rxc6 28. Qxc6 Qa7 29. d5 Qa5 30. Qc8+ Kh7"
+   },
+   {
+    "cp_white": 140,
+    "pv": [
+     "c6c7",
+     "b8b6",
+     "c1c5",
+     "b6c5",
+     "d4c5",
+     "d8d2",
+     "b2b4",
+     "d2a2",
+     "c5c6",
+     "a2a3"
+    ],
+    "san": "26. Rc7 Qb6 27. Qc5 Qxc5 28. dxc5 Rd2 29. b4 Ra2 30. c6 Rxa3"
+   }
+  ],
+  "65": [
+   {
+    "cp_white": 0,
+    "pv": [
+     "e4e2",
+     "c1c7",
+     "h3h4",
+     "c7b6",
+     "e2d3",
+     "b6a7",
+     "g2g1",
+     "a7c7",
+     "g1h2",
+     "c7a7"
+    ],
+    "san": "33. Qe2 Qc7 34. h4 Qb6 35. Qd3 Qa7 36. Kg1 Qc7 37. Kh2 Qa7"
+   },
+   {
+    "cp_white": 0,
+    "pv": [
+     "e4f3",
+     "c1c7",
+     "b2b4",
+     "c7a7",
+     "f3e4",
+     "a7b7",
+     "e4f3",
+     "b7c7",
+     "h3h4",
+     "c7a7"
+    ],
+    "san": "33. Qf3 Qc7 34. b4 Qa7 35. Qe4 Qb7 36. Qf3 Qc7 37. h4 Qa7"
+   }
+  ]
+ }
+}

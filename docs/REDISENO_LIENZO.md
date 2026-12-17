@@ -22,6 +22,29 @@ La pieza de la consulta 1 es un hueco editable: IAjedrez sugiere las piezas seg�
 el autocompletado; Tab lo acepta). Si se elige otra pieza, la IA explica que se cambió y ofrece analizar el caballo.
 Las consultas se pueden pulsar (ejecutar), copiar o pegar en el cuadro para editarlas. Las fuera de orden piden la anterior.
 
+## Segundo recorrido: otros errores (consultas 4–6)
+
+Repite las tareas 1–3 con los demás errores de la partida. Usa el mismo informe de Stockfish; la segunda alternativa
+de cada posición se calculó una vez con MultiPV 2 (`scripts/calcular_segundas_alternativas.py` →
+`data/history/entrevista_multipv.json`) y la interfaz no necesita el motor.
+
+| Consulta | Qué aparece |
+|---|---|
+| 4 · «¿Qué otros errores cometí?» | Línea de tiempo 16.e4?? → 26.De3? → 33.Dd3?? → 45.Cc7?? (enlaza al análisis del caballo) y un nodo de errores menores (apertura, 25.g3, 29.Rf1, 35.Dd3 y el final ya perdido). |
+| 5 · «Explícame mi error aquí 📍» | Tablero navegable con lo que permitía la jugada (o lo que dejó pasar) y un resumen con la señal de riesgo. |
+| 6 · «Dame dos alternativas 📍» | Dos alternativas navegables y un nodo de comparación. |
+
+«Aquí» es un hueco: toma el error seleccionado en el lienzo (o el botón «📍 Elegir aquí» de cada error) y se puede
+cambiar desde el menú del hueco. También se reconoce escrito: «explícame mi error en la jugada 26». Si «aquí» es
+45.Cc7, se usan las consultas 2 y 3 del caballo. Cada error aparece en el índice con Explicación, Resumen,
+Alternativa 1, Alternativa 2 y Comparar alternativas.
+
+| Error | Qué explica | Alternativas (Stockfish) |
+|---|---|---|
+| 16.e4?? (−4,68) | 16…Txc3! 17.Dxc3 dxe4, horquilla sobre d3 y f3 (las negras no la vieron) | 16.Te2 (+0,13), 16.Dd1 (+0,07) |
+| 26.De3? (−2,21) | El peón de a6 estaba sin defensa: oportunidad perdida | 26.Txa6 (+2,35), 26.Tc7 (+1,40) |
+| 33.Dd3?? (−3,29) | 33…Dxb2: el peón de b2 quedaba sin defensa | 33.Df3 (0,00, defensa indirecta por Dxf7+), 33.De2 (0,00) |
+
 ## Distribución
 
 - **Índice lateral**: grupo «Perdió ♘» con Desenlace, Antes (el error), Resumen, Alternativa 1, Alternativa 2 y Comparar
