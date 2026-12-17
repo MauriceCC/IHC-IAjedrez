@@ -700,8 +700,10 @@ viewport.addEventListener('wheel', e => {
   if (e.ctrlKey || Math.abs(e.deltaY) >= Math.abs(e.deltaX) && !e.shiftKey) zoomAt(view.k * Math.exp(-e.deltaY * .0015), e.clientX - r.left, e.clientY - r.top);
   else { view.x -= e.deltaX || e.deltaY; applyView(); }
 }, {passive:false});
+let draggedNode = null;
 viewport.addEventListener('pointerdown', e => {
   if (e.button !== 0) return;
+  draggedNode = null;
   const head = e.target.closest('.node-head');
   if (head && !e.target.closest('button')) return dragNode(e, head.parentElement);
   if (e.target.closest('.node,.edge-label,button')) return;
@@ -715,9 +717,14 @@ viewport.addEventListener('pointerdown', e => {
 });
 function dragNode(e, el) {
   e.preventDefault();
+  cancelAnimationFrame(anim);
   select(el.dataset.id);
   const ox = el.offsetLeft, oy = el.offsetTop, sx = e.clientX, sy = e.clientY;
-  const move = ev => { el.style.left = ox + (ev.clientX - sx) / view.k + 'px'; el.style.top = oy + (ev.clientY - sy) / view.k + 'px'; refresh(); };
+  const move = ev => {
+    if (!draggedNode && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return;
+    draggedNode = el;
+    el.style.left = ox + (ev.clientX - sx) / view.k + 'px'; el.style.top = oy + (ev.clientY - sy) / view.k + 'px'; refresh();
+  };
   const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
   addEventListener('pointermove', move); addEventListener('pointerup', up);
 }
@@ -725,6 +732,7 @@ world.addEventListener('click', e => {
   const nav = e.target.closest('[data-nav]');
   const node = e.target.closest('.node');
   if (node) select(node.dataset.id);
+  if (node && node === draggedNode) { draggedNode = null; return; }
   if (nav && node) return navs.get(node.dataset.id)?.act(nav.dataset.nav);
   const act = e.target.closest('[data-act=collapse]');
   if (act) { const c = node.classList.toggle('collapsed'); act.textContent = c ? '+' : '–'; act.setAttribute('aria-expanded', String(!c)); refresh(); return; }
@@ -733,6 +741,7 @@ world.addEventListener('click', e => {
   const h = e.target.closest('[data-here]'); if (h) { setHere(+h.dataset.here); return toast(`Elegiste ${otherLabel(+h.dataset.here)}: «Explícame mi error aquí» se referirá a esta jugada.`); }
   if (e.target.closest('[data-goto-knight]')) return state.step ? focusTarget(state.step >= 2 ? 'e89' : 'n-end') : submit(PROMPTS[1]('caballo'), {intent:1});
   const ed = e.target.closest('[data-edge]'); if (ed) edges[+ed.dataset.edge].action();
+  if (node && !e.target.closest('button,a,input,textarea,select,[role="button"]')) focusTarget(node.dataset.id, {flash:false});
 });
 world.addEventListener('focusin', e => {
   const node = e.target.closest('.node');
