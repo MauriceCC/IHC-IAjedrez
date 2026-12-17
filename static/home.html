@@ -1,10 +1,86 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IAjedrez · Revisa tus partidas</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/static/home.css?v=ihc-1"></head>
-<body><header><span aria-hidden="true">♙</span> <strong>IAjedrez</strong><span>Aprende de tus jugadas, paso a paso</span></header>
-<div class="workspace"><aside><button id="new-chat">＋ Nueva consulta</button><a id="lienzo-link" href="/lienzo">♞ Lienzo de análisis (Timmy-t)</a><h2>Historial de partidas</h2><p class="history-help">Elige una partida para ver tu consulta y abrir su análisis.</p><button class="history" data-game="mauricio"><strong>Mi error en esta partida</strong><span>Mauricio0120 · Chess.com</span><small>26 oct. 2026 · 5 min</small></button><button class="history" data-game="entrevista"><strong>Errores desde la apertura al final</strong><span>Timmy-t · Lichess</span><small>1 nov. 2026 · 3+0</small></button><button class="history" data-game="gemini"><strong>¿Crees que sé jugar bien?</strong><span>j017371 · Gemini / Chess.com</span><small>4 nov. 2026 · 10 min</small></button></aside>
-<main><section id="welcome"><div><span class="eyebrow">Tu espacio de ajedrez</span><h1>Revisa tus partidas</h1><p>Vuelve a tus jugadas, comprende tus decisiones y descubre cómo mejorar.</p></div><div class="entry-composer"><fieldset class="side-picker"><legend>¿Con qué color jugaste?</legend><div class="side-options">
-<label class="side-option"><input class="sr-only" type="radio" name="player-color" value="white" checked><span class="side-card"><svg class="side-pawn white-pawn" viewBox="0 0 40 48" aria-hidden="true"><circle cx="20" cy="10" r="7"/><path d="M13 20h14v5h-3c0 7 3 10 6 13H10c3-3 6-6 6-13h-3zM9 38h22l2 6H7z"/></svg><span>Blancas</span></span></label>
-<label class="side-option"><input class="sr-only" type="radio" name="player-color" value="black"><span class="side-card"><svg class="side-pawn black-pawn" viewBox="0 0 40 48" aria-hidden="true"><circle cx="20" cy="10" r="7"/><path d="M13 20h14v5h-3c0 7 3 10 6 13H10c3-3 6-6 6-13h-3zM9 38h22l2 6H7z"/></svg><span>Negras</span></span></label>
-</div></fieldset><div class="input-box"><label class="sr-only" for="pgn">Tu partida en PGN</label><textarea id="pgn" placeholder="Pega tu partida en PGN..."></textarea><p class="input-note">ⓘ La importación de partidas nuevas aún no está disponible en este prototipo. Elige una partida del historial para abrir su análisis.</p></div></div></section>
-<section id="conversation" hidden><h1 id="chat-title"></h1><div class="message"><span>Tu mensaje</span><pre id="prompt"></pre></div><a id="open-analysis" class="primary">Abrir análisis de la partida →</a></section><p id="status" role="status"></p></main></div>
-<script src="/static/home.js?v=ihc-1"></script></body></html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>IAjedrez — Historial de partidas</title>
+<script src="/static/lienzo-display.js?v=3"></script>
+<link rel="stylesheet" href="/static/lienzo.css?v=7">
+<link rel="stylesheet" href="/static/home.css?v=lienzo-2">
+</head>
+<body class="home">
+<header class="topbar">
+  <div class="brand"><span class="logo" aria-hidden="true">♞</span><h1>IAjedrez <span class="brand-sub">· Historial de partidas</span></h1></div>
+  <div class="top-actions">
+    <button class="text-btn" id="displayBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="displayPanel"><span aria-hidden="true">◐</span> Visualización</button>
+  </div>
+</header>
+
+<section class="display-panel" id="displayPanel" aria-labelledby="displayTitle" hidden>
+  <h2 id="displayTitle">Visualización</h2>
+  <fieldset>
+    <legend>Tema</legend>
+    <label><input type="radio" name="theme" value="auto"> Como el sistema</label>
+    <label><input type="radio" name="theme" value="light"> Claro</label>
+    <label><input type="radio" name="theme" value="dark"> Oscuro</label>
+  </fieldset>
+  <label><input type="checkbox" data-flag="cvd"><span>Colores para daltonismo<small>Azul y naranja en lugar de verde y rojo.</small></span></label>
+  <label><input type="checkbox" data-flag="contrast"><span>Contraste alto<small>Para baja visión, reflejos o proyector.</small></span></label>
+  <label><input type="checkbox" data-flag="big"><span>Texto grande<small>Agranda los textos de la interfaz y del lienzo.</small></span></label>
+</section>
+
+<div class="app">
+  <aside class="index" aria-label="Historial de partidas">
+    <div class="index-head">
+      <h2>Tus partidas</h2>
+      <span class="subtle">3 partidas</span>
+    </div>
+    <div class="index-scroll">
+      <button class="history" type="button" data-game="mauricio"><strong>Mi error en esta partida</strong><span class="history-meta">Mauricio0120 · Chess.com<br>26 oct. 2026 · 5 min</span></button>
+      <button class="history" type="button" data-game="entrevista"><strong>Errores desde la apertura al final</strong><span class="history-meta">Timmy-t · Lichess<br>1 nov. 2026 · 3+0</span></button>
+      <button class="history" type="button" data-game="gemini"><strong>¿Crees que sé jugar bien?</strong><span class="history-meta">j017371 · Gemini / Chess.com<br>4 nov. 2026 · 10 min</span></button>
+    </div>
+    <div class="index-foot">
+      <button class="moves-btn" id="new-chat" type="button"><span aria-hidden="true">＋</span> Nueva consulta</button>
+    </div>
+  </aside>
+
+  <main class="home-stage">
+    <p class="home-status" id="status" role="status" hidden></p>
+
+    <section class="home-card" id="welcome" aria-labelledby="welcomeTitle">
+      <h2 id="welcomeTitle">Revisa tus partidas</h2>
+      <p class="home-lead"><span class="lead-arrow" aria-hidden="true">←</span> Elige una partida del historial para abrir su análisis.</p>
+      <div class="home-new">
+        <h3>Nueva partida</h3>
+        <p class="home-note" id="pgnNote"><span class="st-icon" aria-hidden="true">!</span><span>Todavía no se pueden importar partidas en este prototipo.</span></p>
+        <fieldset class="side-picker">
+          <legend>¿Con qué color jugaste?</legend>
+          <label class="side-option"><input type="radio" name="player-color" value="white" checked><span class="side-piece w" aria-hidden="true">♟</span> Blancas</label>
+          <label class="side-option"><input type="radio" name="player-color" value="black"><span class="side-piece b" aria-hidden="true">♟</span> Negras</label>
+        </fieldset>
+        <label class="pgn-label" for="pgn">Tu partida en PGN</label>
+        <textarea id="pgn" placeholder="Pega tu partida en PGN…" aria-describedby="pgnNote" spellcheck="false"></textarea>
+      </div>
+    </section>
+
+    <section class="home-card" id="conversation" aria-labelledby="chat-title" hidden>
+      <h2 id="chat-title"></h2>
+      <p class="chat-meta" id="chat-meta"></p>
+      <div class="chat-grid">
+        <figure class="key-position" id="key-position"></figure>
+        <div class="chat-side">
+          <h3>Tu consulta</h3>
+          <div class="chat-queries" id="prompt"></div>
+          <p class="chat-progress" id="chat-progress"></p>
+          <a id="open-analysis" class="primary"></a>
+        </div>
+      </div>
+      <details class="chat-pgn"><summary>Ver la partida en PGN</summary><pre id="pgn-text"></pre></details>
+    </section>
+  </main>
+</div>
+<script src="/static/home.js?v=lienzo-1"></script>
+</body>
+</html>

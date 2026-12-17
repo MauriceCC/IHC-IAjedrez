@@ -69,6 +69,8 @@ Las pestañas son ahora Resumen de errores, Consejos, Cadena y Aprende. Aprende 
 
 La ruta `/` muestra ahora el inicio de chat (`static/home.html`, `home.css`, `home.js`): historial con los dos estudios, bienvenida y campo PGN visual. Seleccionar un estudio muestra el prompt y PGN completos y un enlace al análisis `/?game=mauricio` o `/?game=entrevista`. `/prototype` sigue mostrando el tablero. No se importan nuevas partidas desde el inicio.
 
+**Actualización (17 dic. 2026):** el inicio usa las reglas de diseño del lienzo: carga `lienzo.css` y `lienzo-display.js`, y `home.css` solo añade lo propio. Al cambiar colores o modos en `lienzo.css`, revisar también el inicio. Detalle en `docs/REDISENO_LIENZO.md`, «Inicio».
+
 El encabezado de respuestas contiene cinco botones visibles, en orden: Resumen de errores, Consejos, Referencias, Cadena, Aprende. Se eliminó el desplegable Otras respuestas. Los nodos de jugadas negras tienen centro negro; los de blancas, blanco; la selección usa un aro azul exterior. El resto de la distribución se conserva. Referencias aportadas: `IAjedrez_inicio.png` y `IAjedrez_modulo_opciones.png`.
 
 ## Actualización vigente: segunda partida con motor (6 nov. 2026)

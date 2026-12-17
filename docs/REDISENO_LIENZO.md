@@ -101,6 +101,20 @@ Sin activar nada, ningún dato depende solo del color: los errores llevan «!»,
 la amenaza es una flecha más gruesa, la siguiente jugada va a rayas y la oportunidad a puntos. También se respeta el
 contraste forzado de Windows.
 
+## Inicio (`/`)
+
+El historial de partidas comparte la interfaz del lienzo: `static/home.html` carga `lienzo.css` y `lienzo-display.js`, y
+`static/home.css` añade solo lo propio. El modo elegido en **◐ Visualización** vale para las dos pantallas.
+
+| Cap. | En el inicio |
+|---|---|
+| 1, 9 | Misma barra, panel lateral, tablero, etiquetas y notación (45.Cc7) que en el lienzo. |
+| 4 | «!» en el error principal; borde discontinuo en lo pendiente y ✓ en lo completo. |
+| 5 | Los avisos salen encima de la ficha, con icono si algo falló; el de importación, antes del campo PGN. |
+| 6 | Sin párrafo de bienvenida. La consulta se lee aparte y el PGN queda plegado. |
+| 7 | Una sola acción destacada por pantalla: elegir una partida y, después, abrir su análisis. |
+| 8 | Progreso en cada partida: errores revisados o, en la de Timmy-t, consultas hechas en el lienzo. |
+
 ## Atajos
 
 ← → Inicio Fin (tablero seleccionado o lista de jugadas) · Tab (pasar entre nodos) · / (escribir) · L (lista) · F (ver todo) ·
