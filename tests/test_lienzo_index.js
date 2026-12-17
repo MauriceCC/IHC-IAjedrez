@@ -1,0 +1,62 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+function setup() {
+  const groups = ['knight', 'error-31', 'error-51', 'example'].map(group => {
+    const title = {attrs:{}, setAttribute(key, value) { this.attrs[key] = value; }};
+    const items = {hidden:false};
+    return {dataset:{group}, title, items, querySelector:selector => selector === '.idx-title' ? title : items};
+  });
+  const nodes = new Map([
+    ['x31', {flow:'others', ply:31}],
+    ['a1_51', {flow:'others', ply:51}],
+    ['o89', {flow:'knight', ply:89}],
+  ]);
+  const nav = {innerHTML:''}, count = {};
+  const context = vm.createContext({
+    nodes, document:{querySelectorAll:() => groups},
+    $:id => id === 'indexNav' ? nav : count,
+    state:{step:3, listed:false, log:[], flow:'knight'},
+    updateActive() {},
+  });
+  const source = fs.readFileSync(require.resolve('../static/lienzo.js'), 'utf8');
+  vm.runInContext(source.slice(source.indexOf('let indexGroup;'), source.indexOf('let activeQueued = false;')), context);
+  return {context, groups, nav, run:code => vm.runInContext(code, context)};
+}
+
+test('solo el grupo seleccionado muestra sus partes y cambia aria-expanded', () => {
+  const {groups, run} = setup();
+  run("selectIndexGroup('knight')");
+  assert.deepEqual(groups.map(g => g.items.hidden), [false, true, true, true]);
+  run("selectIndexGroup('error-31')");
+  assert.deepEqual(groups.map(g => g.items.hidden), [true, false, true, true]);
+  assert.deepEqual(groups.map(g => g.title.attrs['aria-expanded']), ['false', 'true', 'false', 'false']);
+  run('selectIndexGroup(null)');
+  assert.ok(groups.every(g => g.items.hidden));
+});
+
+test('nodos y marcos del lienzo identifican el grupo correspondiente', () => {
+  const {run} = setup();
+  for (const target of ['n-end', 'e89', 'alt1', 'n-sum', 'n-cmp', 'o89', 'frame:f2']) {
+    assert.equal(run(`indexGroupForTarget('${target}')`), 'knight');
+  }
+  for (const target of ['x31', 'frame:ox31', 'frame:oa31']) {
+    assert.equal(run(`indexGroupForTarget('${target}')`), 'error-31');
+  }
+  assert.equal(run("indexGroupForTarget('a1_51')"), 'error-51');
+  assert.equal(run("indexGroupForTarget('ominor')"), null);
+});
+
+test('reconstruir el índice conserva el grupo seleccionado y contrae el ejemplo', () => {
+  const {groups, nav, run} = setup();
+  run('buildIndex()');
+  assert.equal(groups[0].items.hidden, false);
+  assert.equal(groups[3].items.hidden, true);
+  assert.match(nav.innerHTML, /aria-controls="idx-knight"/);
+  assert.match(nav.innerHTML, /id="idx-example" hidden/);
+  run("selectIndexGroup('example'); buildIndex()");
+  assert.deepEqual(groups.map(g => g.items.hidden), [true, true, true, false]);
+});

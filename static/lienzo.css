@@ -33,6 +33,9 @@ kbd{font:600 10px ui-monospace,Consolas,monospace;border:1px solid #c9d3e0;borde
 .idx-group.example{border-style:dashed;opacity:.72}
 .idx-title{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:#f7f9fc;border:0;border-bottom:1px solid #edf1f6;padding:9px 10px;font-weight:720;font-size:13px}
 .idx-title:hover{background:var(--blue-soft)}
+.idx-title[aria-expanded]::before{content:'▸';flex:none;color:var(--muted)}
+.idx-title[aria-expanded="true"]::before{content:'▾'}
+.idx-title[aria-expanded="false"]{border-bottom:0}
 .idx-piece{font-family:"DejaVu Sans","Segoe UI Symbol",serif;font-size:22px;line-height:1}
 .idx-badge{margin-left:auto;font-size:10px;font-weight:700;border-radius:6px;padding:2px 6px;background:var(--red-soft);color:var(--red)}
 .idx-group.example .idx-badge{background:#eef1f5;color:var(--muted)}

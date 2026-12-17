@@ -514,6 +514,7 @@ function targetRect(t) {
 function focusTarget(t, {flash = true} = {}) {
   updateFrames();
   const r = targetRect(t); if (!r) return;
+  selectIndexGroup(indexGroupForTarget(t));
   animateTo(viewFor(r, t.startsWith('frame:') ? 1 : 1.1));
   if (flash && !t.startsWith('frame:')) { const el = nodes.get(t).el; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); select(t); }
 }
@@ -566,6 +567,24 @@ $('minimapBody').addEventListener('pointerdown', e => {
 });
 
 /* ---------- Índice lateral ---------- */
+let indexGroup;
+function indexGroupForTarget(target) {
+  const node = nodes.get(target);
+  if (node?.flow === 'others' && node.ply) return 'error-' + node.ply;
+  if (node?.flow === 'knight' || /^(n-end|e\d+|alt\d|n-sum|n-cmp|frame:f[123])$/.test(target)) return 'knight';
+  const frame = target.match(/^frame:o[xa](\d+)$/);
+  return frame ? 'error-' + frame[1] : null;
+}
+function selectIndexGroup(group) {
+  indexGroup = group;
+  document.querySelectorAll('#indexNav .idx-group').forEach(el => {
+    const title = el.querySelector('.idx-title'), items = el.querySelector('.idx-items');
+    if (!items) return;
+    const expanded = el.dataset.group === group;
+    items.hidden = !expanded;
+    title.setAttribute('aria-expanded', String(expanded));
+  });
+}
 const IDX_ITEMS = [
   {label:'Antes (el error)', target:'frame:f2', step:2},
   {label:'Resumen', target:'n-sum', step:2},
@@ -581,14 +600,14 @@ function buildIndex() {
   let html = '';
   if (!state.step && !state.listed) html += '<p class="index-empty">El índice se llenará con tus consultas. Cada pieza perdida o error será una sección con su explicación, resumen y alternativas.</p>';
   if (state.step) {
-    html += `<div class="idx-group"><button type="button" class="idx-title" data-target="frame:f1"><span>Perdió</span><span class="idx-piece" aria-label="caballo">♘</span><span class="idx-badge">45…Cxc7</span></button><ul class="idx-items">`;
+    html += `<div class="idx-group" data-group="knight"><button type="button" class="idx-title" data-target="frame:f1" aria-expanded="false" aria-controls="idx-knight"><span>Perdió</span><span class="idx-piece" aria-label="caballo">♘</span><span class="idx-badge">45…Cxc7</span></button><ul class="idx-items" id="idx-knight" hidden>`;
     html += idxItems([{label:'Desenlace', target:'n-end', done:true}, ...IDX_ITEMS.map(it => ({...it, n:it.step, done:state.step >= it.step}))]);
     html += '</ul></div>';
   }
   if (state.listed) {
     OTHER_PLIES.forEach(ply => {
       const o = OTHER[ply], ex = state.explained.includes(ply), al = state.alts.includes(ply);
-      html += `<div class="idx-group${state.here === ply ? ' here' : ''}"><button type="button" class="idx-title" data-target="o${ply}"><span>Error</span><span class="idx-move">${o.short}${o.mark}</span><span class="idx-badge ${o.badge[0]}">${o.badge[1].split(' · ')[1]}</span></button><ul class="idx-items">`;
+      html += `<div class="idx-group${state.here === ply ? ' here' : ''}" data-group="error-${ply}"><button type="button" class="idx-title" data-target="o${ply}" aria-expanded="false" aria-controls="idx-error-${ply}"><span>Error</span><span class="idx-move">${o.short}${o.mark}</span><span class="idx-badge ${o.badge[0]}">${o.badge[1].split(' · ')[1]}</span></button><ul class="idx-items" id="idx-error-${ply}" hidden>`;
       html += idxItems([
         {label:'Explicación', target:'x' + ply, n:5, ply, done:ex},
         {label:'Resumen', target:'xs' + ply, n:5, ply, done:ex},
@@ -599,9 +618,10 @@ function buildIndex() {
     });
     html += `<div class="idx-group"><button type="button" class="idx-title" data-target="ominor"><span>Errores menores</span><span class="idx-badge neutral">${MINOR.length}</span></button></div>`;
   } else {
-    html += `<div class="idx-group example" title="Ejemplo de cómo se agruparía otra pieza perdida"><button type="button" class="idx-title" data-example="1"><span>Perdió</span><span class="idx-piece" aria-label="dama">♕</span><span class="idx-badge">ejemplo</span></button><ul class="idx-items">${['Antes (el error)', 'Resumen', 'Alternativa 1', 'Alternativa 2', 'Comparar alternativas'].map(l => `<li><button type="button" class="idx-item pending" data-example="1"><span class="dot"></span>${l}</button></li>`).join('')}</ul></div>`;
+    html += `<div class="idx-group example" data-group="example" title="Ejemplo de cómo se agruparía otra pieza perdida"><button type="button" class="idx-title" data-example="1" aria-expanded="false" aria-controls="idx-example"><span>Perdió</span><span class="idx-piece" aria-label="dama">♕</span><span class="idx-badge">ejemplo</span></button><ul class="idx-items" id="idx-example" hidden>${['Antes (el error)', 'Resumen', 'Alternativa 1', 'Alternativa 2', 'Comparar alternativas'].map(l => `<li><button type="button" class="idx-item pending" data-example="1"><span class="dot"></span>${l}</button></li>`).join('')}</ul></div>`;
   }
   nav.innerHTML = html;
+  selectIndexGroup(indexGroup === undefined ? (state.flow === 'others' && state.listed ? 'error-' + state.here : state.step ? 'knight' : null) : indexGroup);
   $('indexCount').textContent = state.log.length ? `${state.log.length} ${state.log.length === 1 ? 'consulta' : 'consultas'}` : 'sin consultas';
   updateActive();
 }
@@ -626,6 +646,7 @@ function updateActive() {
 }
 $('indexNav').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
+  selectIndexGroup(b.closest('.idx-group')?.dataset.group || null);
   if (b.dataset.target) focusTarget(b.dataset.target);
   else if (b.dataset.prompt) { if (b.dataset.ply) setHere(+b.dataset.ply); usePrompt(+b.dataset.prompt); toast('Esta sección aparecerá al enviar la consulta sugerida. La dejé en tu cuadro de consulta.'); }
   else if (b.dataset.example) toast('Ejemplo: si hubieras perdido la dama, su análisis se agruparía aquí con la misma estructura. En esta partida la dama se cambió en 38…Dxf3+ 39.Rxf3.');
@@ -638,6 +659,7 @@ function select(id) {
   state.selected = id;
   if (id && nodes.get(id)) {
     const n = nodes.get(id);
+    selectIndexGroup(indexGroupForTarget(id));
     n.el.classList.add('selected'); if (navs.has(id)) state.lastNav = id;
     if (n.flow === 'others' && n.ply) setHere(n.ply);
     else if (n.flow === 'knight' || /^(n-end|e\d+|alt\d|n-sum|n-cmp)$/.test(id)) { state.flow = 'knight'; if (state.here !== 89) { state.here = 89; renderPrompts(); } }
@@ -972,6 +994,7 @@ function clearCanvas() {
   nodes.clear(); frames.clear(); edges = [];
   [...navs.keys()].forEach(k => { if (k !== 'explorer') navs.delete(k); });
   Object.assign(state, {step:0, queries:{}, selected:null, lastNav:null, listed:false, explained:[], alts:[], here:31, flow:'knight', log:[]});
+  indexGroup = undefined;
   $('empty').hidden = false; $('aiStatus').hidden = true;
   renderPrompts(); buildIndex(); refresh();
   Object.assign(view, {x:40, y:40, k:1}); applyView();
