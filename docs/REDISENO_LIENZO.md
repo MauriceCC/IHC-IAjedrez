@@ -48,7 +48,7 @@ Alternativa 1, Alternativa 2 y Comparar alternativas.
 ## Distribución
 
 - **Índice lateral**: grupo «Perdiste el caballo ♘» con Desenlace, En qué te equivocaste, Resumen, Alternativa 1, Alternativa 2 y Comparar
-  alternativas. Lo pendiente aparece atenuado con la consulta que lo genera. Abajo, **Lista de jugadas** (L) abre la lista completa con un tablero para explorar libremente.
+  alternativas. Cada parte aparece cuando su consulta la genera; lo que falta no se anuncia. Abajo, **Lista de jugadas** (L) abre la lista completa con un tablero para explorar libremente.
 - **Lienzo** (centro): vacío al inicio; se arrastra para moverse, «Ver todo» (F). Con panel táctil, deslizar dos dedos mueve, separarlos acerca y juntarlos aleja; con ratón, la rueda mueve y Ctrl+rueda acerca; con teclado, W A S D.
 - **Vista general** (abajo a la derecha): minimapa con el rectángulo de la vista; se puede pulsar o arrastrar.
 - **Consulta** (abajo): cuadro de texto y recuadro de consultas sugeridas numeradas (la siguiente resaltada).

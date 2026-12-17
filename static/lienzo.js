@@ -662,29 +662,28 @@ const IDX_ITEMS = [
   {label:'Alternativa 2 · Cc5', target:'alt2', step:3},
   {label:'Comparar alternativas', target:'n-cmp', step:3},
 ];
-function idxItems(items) {
-  return items.map(it => `<li><button type="button" class="idx-item${it.done ? '' : ' pending'}${it.child ? ' child' : ''}" ${it.done ? `data-target="${it.target}"` : `data-prompt="${it.n}"${it.ply ? ` data-ply="${it.ply}"` : ''} title="Prepara la consulta ${it.n} para añadir esta sección"`}><span class="dot"></span>${it.label}${it.done ? '' : `<span class="hint">consulta ${it.n}</span>`}</button></li>`).join('');
+// El índice solo lista lo que ya está en el lienzo: cada parte aparece al responder su consulta.
+function idxItems(id, items) {
+  if (!items.length) return '';
+  return `<ul class="idx-items" id="${id}" hidden>` + items.map(it => `<li><button type="button" class="idx-item" data-target="${it.target}"><span class="dot"></span>${it.label}</button></li>`).join('') + '</ul>';
 }
 function buildIndex() {
   const nav = $('indexNav');
   let html = '';
   if (!state.step && !state.listed) html += '<p class="index-empty">Aquí verás cada pieza perdida o error que consultes.</p>';
   if (state.step) {
-    html += `<div class="idx-group" data-group="knight"><button type="button" class="idx-title" data-target="frame:f1" aria-expanded="false" aria-controls="idx-knight"><span class="idx-piece" aria-hidden="true">♘</span><span>Perdiste el caballo</span><span class="idx-badge neutral">45…Cxc7</span></button><ul class="idx-items" id="idx-knight" hidden>`;
-    html += idxItems([{label:'Desenlace', target:'n-end', done:true}, ...IDX_ITEMS.map(it => ({...it, n:it.step, done:state.step >= it.step}))]);
-    html += '</ul></div>';
+    html += `<div class="idx-group" data-group="knight"><button type="button" class="idx-title" data-target="frame:f1" aria-expanded="false" aria-controls="idx-knight"><span class="idx-piece" aria-hidden="true">♘</span><span>Perdiste el caballo</span><span class="idx-badge neutral">45…Cxc7</span></button>`;
+    html += idxItems('idx-knight', [{label:'Desenlace', target:'n-end'}, ...IDX_ITEMS.filter(it => state.step >= it.step)]) + '</div>';
   }
   if (state.listed) {
     OTHER_PLIES.forEach(ply => {
       const o = OTHER[ply], ex = state.explained.includes(ply), al = state.alts.includes(ply);
-      html += `<div class="idx-group${state.here === ply ? ' here' : ''}" data-group="error-${ply}"><button type="button" class="idx-title" data-target="o${ply}" aria-expanded="false" aria-controls="idx-error-${ply}"><span>Error</span><span class="idx-move">${o.short}${o.mark}</span><span class="idx-badge ${o.badge[0]}" title="${o.badge[1]}">${o.badge[1].split(' · ')[1]}</span></button><ul class="idx-items" id="idx-error-${ply}" hidden>`;
-      html += idxItems([
-        {label:'Explicación', target:'x' + ply, n:5, ply, done:ex},
-        {label:'Resumen', target:'xs' + ply, n:5, ply, done:ex},
-        {label:`Alternativa 1 · ${o.alts[0].title.replace(/^\d+\./, '')}`, target:'a1_' + ply, n:6, ply, done:al},
-        {label:`Alternativa 2 · ${o.alts[1].title.replace(/^\d+\./, '')}`, target:'a2_' + ply, n:6, ply, done:al},
-        {label:'Comparar alternativas', target:'c_' + ply, n:6, ply, done:al}]);
-      html += '</ul></div>';
+      html += `<div class="idx-group${state.here === ply ? ' here' : ''}" data-group="error-${ply}"><button type="button" class="idx-title" data-target="o${ply}"${ex ? ` aria-expanded="false" aria-controls="idx-error-${ply}"` : ''}><span>Error</span><span class="idx-move">${o.short}${o.mark}</span><span class="idx-badge ${o.badge[0]}" title="${o.badge[1]}">${o.badge[1].split(' · ')[1]}</span></button>`;
+      html += idxItems('idx-error-' + ply, [
+        ...(ex ? [{label:'Explicación', target:'x' + ply}, {label:'Resumen', target:'xs' + ply}] : []),
+        ...(al ? [{label:`Alternativa 1 · ${o.alts[0].title.replace(/^\d+\./, '')}`, target:'a1_' + ply},
+          {label:`Alternativa 2 · ${o.alts[1].title.replace(/^\d+\./, '')}`, target:'a2_' + ply},
+          {label:'Comparar alternativas', target:'c_' + ply}] : [])]) + '</div>';
     });
     html += `<div class="idx-group"><button type="button" class="idx-title" data-target="ominor"><span>Errores menores</span><span class="idx-badge neutral">${MINOR.length}</span></button></div>`;
   }
@@ -717,7 +716,6 @@ $('indexNav').addEventListener('click', e => {
   if (b.getAttribute('aria-expanded') === 'true') return selectIndexGroup(null);
   selectIndexGroup(b.closest('.idx-group')?.dataset.group || null);
   if (b.dataset.target) focusTarget(b.dataset.target);
-  else if (b.dataset.prompt) { if (b.dataset.ply) setHere(+b.dataset.ply); usePrompt(+b.dataset.prompt); toast('Esta sección aparecerá al enviar la consulta sugerida. La dejé en tu cuadro de consulta.'); }
 });
 
 /* ---------- Selección y teclado ---------- */

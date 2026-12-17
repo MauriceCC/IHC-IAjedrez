@@ -78,3 +78,15 @@ test('pulsar el título de un grupo abierto lo contrae sin mover el lienzo', () 
   clickTitle(groups[1], 'o31');
   assert.equal(groups[1].items.hidden, false);
 });
+
+test('el índice solo lista lo que ya se consultó', () => {
+  const {context, nav, run} = setup();
+  const labels = () => [...nav.innerHTML.matchAll(/<span class="dot"><\/span>([^<]+)/g)].map(m => m[1]);
+  context.state.step = 1; run('buildIndex()');
+  assert.deepEqual(labels(), ['Desenlace']);
+  context.state.step = 2; run('buildIndex()');
+  assert.deepEqual(labels(), ['Desenlace', 'En qué te equivocaste', 'Resumen']);
+  context.state.step = 3; run('buildIndex()');
+  assert.equal(labels().length, 6);
+  assert.doesNotMatch(nav.innerHTML, /pending|consulta \d/);
+});

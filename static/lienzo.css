@@ -72,16 +72,13 @@ kbd{font:600 calc(12px*var(--fs)) ui-monospace,Consolas,monospace;border:1px sol
 .idx-title:hover{background:var(--blue-soft)}
 .idx-title[aria-expanded]::before{content:'▸';flex:none;color:var(--muted)}
 .idx-title[aria-expanded="true"]::before{content:'▾'}
-.idx-title[aria-expanded="false"]{border-bottom:0}
+.idx-title:not([aria-expanded="true"]){border-bottom:0}
 .idx-piece{font-family:"DejaVu Sans","Segoe UI Symbol",serif;font-size:calc(22px*var(--fs));line-height:1}
 .idx-badge{margin-left:auto;font-size:calc(12px*var(--fs));font-weight:700;white-space:nowrap;border-radius:6px;padding:2px 6px;background:var(--red-soft);color:var(--red)}
 .idx-items{list-style:none;margin:0;padding:6px}
 .idx-item{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:transparent;border:1px solid transparent;border-radius:8px;padding:6px 8px;font-size:calc(13px*var(--fs));color:var(--ink2)}
 .idx-item:hover{background:var(--hover)}
 .idx-item .dot{width:8px;height:8px;border-radius:50%;background:var(--blue);flex:none}
-.idx-item.pending{color:var(--muted)}
-.idx-item.pending .dot{background:transparent;border:1.5px dashed var(--muted)}
-.idx-item.pending .hint{margin-left:auto;font-size:calc(12px*var(--fs));white-space:nowrap}
 .idx-item.active{background:var(--blue-soft);border-color:var(--blue-line);color:var(--blue-dark);font-weight:650}
 .idx-item.child{padding-left:22px}
 .moves-btn{margin:10px;border:1px solid var(--line-strong);background:var(--card);border-radius:11px;padding:11px 12px;font-weight:680;font-size:calc(13px*var(--fs));display:flex;align-items:center;gap:8px}
