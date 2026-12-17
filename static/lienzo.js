@@ -133,7 +133,7 @@ function boardHTML(pos, {size = 200, arrows = [], danger = []} = {}) {
     html += `<div class="${cls.join(' ')}">${p ? `<span class="pc ${p === p.toUpperCase() ? 'w' : 'b'}">${GLYPH[p]}</span>` : ''}${r === 1 ? `<span class="coord file">${FILES[f]}</span>` : ''}${f === 0 ? `<span class="coord rank">${r}</span>` : ''}</div>`;
   }
   const svg = arrows.length ? `<svg class="arrows" viewBox="0 0 8 8">${arrows.map(a => arrowShape(a[0], a[1])).join('')}</svg>` : '';
-  return `<div class="board" style="width:${size}px;--bs:${size}px" role="img" aria-label="${esc(pos.san ? 'Tablero tras ' + pos.san : 'Tablero')}">${html}${svg}</div>`;
+  return `<div class="board" style="width:${size}px;height:${size}px;--bs:${size}px" role="img" aria-label="${esc(pos.san ? 'Tablero tras ' + pos.san : 'Tablero')}">${html}${svg}</div>`;
 }
 const LEGEND = '<div class="legend"><span><i class="l-move"></i>jugada mostrada</span><span><i class="l-next"></i>jugada esperada</span><span><i class="l-threat"></i>amenaza</span></div>';
 
@@ -658,28 +658,25 @@ async function submit(text, {piece} = {}) {
 
 /* ---------- Lista de jugadas (exploración libre) ---------- */
 function buildMoves() {
+  // Solo tablero y lista: sin evaluación del motor ni marcas de error (eso lo aporta el usuario en sus consultas).
   const host = document.querySelector('.drawer-board');
-  host.innerHTML = NAV_HTML + '<p class="step-text explorer-caption" aria-live="polite"></p>';
   let rows = '';
   for (let n = 1; n <= Math.ceil((P.length - 1) / 2); n++) {
-    const cell = ply => {
-      if (!P[ply]) return '<span></span>';
-      const g = P[ply].grade, mark = g === 'danger' ? '??' : g === 'warning' ? '?!' : '';
-      return `<button type="button" data-ply="${ply}" class="${g === 'danger' || g === 'warning' ? 'mark-' + g : ''}">${P[ply].san}${mark}</button>`;
-    };
-    rows += `<li><span class="n">${n}.</span>${cell(2 * n - 1)}${cell(2 * n)}</li>`;
+    const cell = (ply, side) => P[ply] ? `<button type="button" class="mv ${side}" data-ply="${ply}" aria-label="${plyLabel(ply)}">${P[ply].san}</button>` : '<span></span>';
+    rows += `<li><span class="n">${n}.</span>${cell(2 * n - 1, 'w')}${cell(2 * n, 'b')}</li>`;
   }
   $('moveTable').innerHTML = rows;
-  makeNav('explorer', host, {line:P, idx:0, size:330,
-    count: i => i ? plyLabel(i) : 'Inicio',
-    caption: i => i ? `<b>${plyLabel(i)}</b>${P[i].eval != null ? ` · Stockfish ${fmt(P[i].eval)}` : ''}${PLY_NOTES[i] ? `<br>${PLY_NOTES[i]}` : ''}` : 'Posición inicial. Usa ← → o pulsa una jugada.',
-    arrows: i => i ? [[P[i].uci, 'move']] : [],
-    onRender: i => {
-      document.querySelectorAll('#moveTable button').forEach(b => b.classList.toggle('cur', +b.dataset.ply === i));
-      const cur = document.querySelector(`#moveTable button[data-ply="${i}"]`); if (cur) cur.scrollIntoView({block:'nearest'});
-    }});
-  host.addEventListener('click', e => { const b = e.target.closest('[data-nav]'); if (b) navs.get('explorer').act(b.dataset.nav); });
-  $('moveTable').addEventListener('click', e => { const b = e.target.closest('[data-ply]'); if (b) navs.get('explorer').go(+b.dataset.ply); });
+  const ex = {idx:0, max:P.length - 1};
+  ex.render = () => {
+    host.innerHTML = boardHTML(P[ex.idx], {size:330, arrows:ex.idx ? [[P[ex.idx].uci, 'move']] : []});
+    document.querySelectorAll('#moveTable .mv').forEach(b => { const on = +b.dataset.ply === ex.idx; b.classList.toggle('cur', on); b.setAttribute('aria-current', String(on)); });
+    const cur = document.querySelector(`#moveTable .mv[data-ply="${ex.idx}"]`); if (cur) cur.scrollIntoView({block:'nearest'});
+  };
+  ex.go = i => { ex.idx = Math.max(0, Math.min(ex.max, i)); ex.render(); };
+  ex.act = a => ex.go(a === 'first' ? 0 : a === 'last' ? ex.max : ex.idx + (a === 'next' ? 1 : -1));
+  navs.set('explorer', ex);
+  ex.render();
+  $('moveTable').addEventListener('click', e => { const b = e.target.closest('[data-ply]'); if (b) ex.go(+b.dataset.ply); });
 }
 function openMoves(ply) {
   $('movesDrawer').hidden = false; $('movesBtn').classList.add('open');
