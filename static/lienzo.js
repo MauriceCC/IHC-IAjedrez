@@ -1018,7 +1018,7 @@ function resetSimulation() {
   clearCanvas(); localStorage.removeItem(STORE);
   return true;
 }
-// Atajo del moderador: no aparece en la ayuda ni muestra avisos al participante.
+// Reiniciar lienzo (Ctrl+Alt+R): sin confirmación ni avisos en pantalla.
 document.addEventListener('keydown', e => {
   if (!e.ctrlKey || !e.altKey || e.shiftKey || e.metaKey || e.key.toLowerCase() !== 'r') return;
   e.preventDefault();

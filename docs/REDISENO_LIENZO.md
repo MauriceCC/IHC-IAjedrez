@@ -63,9 +63,9 @@ Alternativa 1, Alternativa 2 y Comparar alternativas.
 | Atributos semánticos (Palette) | Etiquetas en los nodos: pieza, jugada y motivo (p. ej. «Casilla controlada»). |
 | Template con huecos variables | Consulta 1 con el hueco de la pieza sugerido por la IA. |
 | Trazabilidad a varias escalas (D3) | Índice (cronológico), vista general (espacial) y nodos contraíbles (–). |
-| Historias no lineales reutilizables (D4) | El lienzo se conserva en `localStorage` (`iajedrez:lienzo:v1`); el atajo del moderador Ctrl+Alt+R lo borra. |
+| Historias no lineales reutilizables (D4) | El lienzo se conserva en `localStorage` (`iajedrez:lienzo:v1`); el atajo Ctrl+Alt+R lo borra. |
 
 ## Atajos
 
 ← → Inicio Fin (tablero seleccionado o lista de jugadas) · Tab (pasar entre nodos) · / (escribir) · L (lista) · F (ver todo) ·
-+ − (zoom) · ? (ayuda) · Esc (cerrar).
++ − (zoom) · ? (ayuda) · Esc (cerrar) · Ctrl+Alt+R (reiniciar el lienzo).

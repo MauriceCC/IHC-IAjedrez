@@ -40,7 +40,8 @@ test('otras combinaciones, la repetición y una respuesta en curso no reinician'
   assert.deepEqual([...calls, ...events, ...ocupado.calls, ...ocupado.events], []);
 });
 
-test('la página no muestra el reinicio ni el acceso a la interfaz anterior', () => {
+test('el reinicio figura en Atajos, sin botón, y no hay acceso a la interfaz anterior', () => {
   const html = fs.readFileSync(require.resolve('../static/lienzo.html'), 'utf8');
-  assert.doesNotMatch(html, /resetBtn|Reiniciar|\/anterior/);
+  assert.doesNotMatch(html, /resetBtn|\/anterior/);
+  assert.match(html.slice(html.indexOf('id="helpModal"')), /<kbd>R<\/kbd><\/dt><dd>Reiniciar el lienzo/);
 });

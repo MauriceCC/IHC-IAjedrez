@@ -2,7 +2,7 @@
 
 Abre `/lienzo?evaluation=1`. Sin ese parámetro no se cargan las herramientas de
 evaluación. No hay botones de evaluación ni atajos del moderador en la ayuda del
-participante. Los atajos no son una barrera de seguridad: quien los conozca puede
+participante, salvo **Ctrl+Alt+R** (reiniciar el lienzo), que sí figura en «Atajos». Los atajos no son una barrera de seguridad: quien los conozca puede
 abrir el panel en ese equipo.
 
 ## Preparación
