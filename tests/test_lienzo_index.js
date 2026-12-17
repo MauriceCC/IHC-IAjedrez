@@ -15,16 +15,23 @@ function setup() {
     ['a1_51', {flow:'others', ply:51}],
     ['o89', {flow:'knight', ply:89}],
   ]);
-  const nav = {innerHTML:''}, count = {};
+  const handlers = {}, focused = [];
+  const nav = {innerHTML:'', addEventListener:(name, fn) => { handlers[name] = fn; }}, count = {};
   const context = vm.createContext({
     nodes, document:{querySelectorAll:() => groups},
     $:id => id === 'indexNav' ? nav : count,
     state:{step:3, listed:false, log:[], flow:'knight'},
-    updateActive() {},
+    updateActive() {}, focusTarget:target => focused.push(target),
   });
   const source = fs.readFileSync(require.resolve('../static/lienzo.js'), 'utf8');
   vm.runInContext(source.slice(source.indexOf('let indexGroup;'), source.indexOf('let activeQueued = false;')), context);
-  return {context, groups, nav, run:code => vm.runInContext(code, context)};
+  const clickHandler = source.indexOf("$('indexNav').addEventListener('click'");
+  vm.runInContext(source.slice(clickHandler, source.indexOf('/* ---------- Selección y teclado')), context);
+  const clickTitle = (group, target) => {
+    const title = {dataset:{target}, getAttribute:key => group.title.attrs[key] ?? null, closest:() => group};
+    handlers.click({target:{closest:() => title}});
+  };
+  return {context, groups, nav, focused, clickTitle, run:code => vm.runInContext(code, context)};
 }
 
 test('solo el grupo seleccionado muestra sus partes y cambia aria-expanded', () => {
@@ -59,4 +66,15 @@ test('reconstruir el índice conserva el grupo seleccionado y contrae el ejemplo
   assert.match(nav.innerHTML, /id="idx-example" hidden/);
   run("selectIndexGroup('example'); buildIndex()");
   assert.deepEqual(groups.map(g => g.items.hidden), [true, true, true, false]);
+});
+
+test('pulsar el título de un grupo abierto lo contrae sin mover el lienzo', () => {
+  const {groups, focused, clickTitle} = setup();
+  clickTitle(groups[1], 'o31');
+  assert.equal(groups[1].items.hidden, false);
+  clickTitle(groups[1], 'o31');
+  assert.ok(groups.every(g => g.items.hidden));
+  assert.deepEqual(focused, ['o31']);
+  clickTitle(groups[1], 'o31');
+  assert.equal(groups[1].items.hidden, false);
 });

@@ -17,20 +17,22 @@ function setup() {
     navs:new Map([['alt1', {act:action => actions.push(action)}]]),
   });
   const source = fs.readFileSync(require.resolve('../static/lienzo.js'), 'utf8');
-  vm.runInContext(source.slice(source.indexOf('let draggedNode = null;'), source.indexOf("world.addEventListener('focusin'")), context);
-  const click = (control = false) => handlers.click({target:{closest:selector => {
+  vm.runInContext(source.slice(source.indexOf('let draggedNode = null'), source.indexOf("world.addEventListener('focusin'")), context);
+  const click = (control = false, x = 10, y = 10) => handlers.click({clientX:x, clientY:y, target:{closest:selector => {
     if (selector === '.node') return node;
     if (control && selector === '[data-nav]') return {dataset:{nav:'next'}};
     if (control && selector.startsWith('button,')) return {};
     return null;
   }}});
+  const press = (x = 10, y = 10) => handlers.pointerdown({button:0, clientX:x, clientY:y, target:{closest:selector => selector.startsWith('.node,') ? node : null}});
+  press();
   const drag = (dx, dy) => {
     context.node = node;
     vm.runInContext('dragNode({preventDefault() {}, clientX:10, clientY:10}, node)', context);
     listeners.pointermove({clientX:10 + dx, clientY:10 + dy});
     listeners.pointerup();
   };
-  return {click, drag, focused, selected, actions, node};
+  return {click, press, drag, focused, selected, actions, node};
 }
 
 test('clic en un nodo lo selecciona y acerca sin destello', () => {
@@ -63,5 +65,15 @@ test('un movimiento mínimo al pulsar el encabezado se considera clic', () => {
   drag(1, 1);
   click();
   assert.equal(node.style.left, undefined);
+  assert.equal(focused.length, 1);
+});
+
+test('arrastrar para seleccionar texto dentro de un nodo no acerca el lienzo', () => {
+  const {press, click, focused} = setup();
+  press(10, 10);
+  click(false, 80, 12);
+  assert.equal(focused.length, 0);
+  press(80, 12);
+  click(false, 81, 12);
   assert.equal(focused.length, 1);
 });

@@ -646,6 +646,7 @@ function updateActive() {
 }
 $('indexNav').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
+  if (b.getAttribute('aria-expanded') === 'true') return selectIndexGroup(null);
   selectIndexGroup(b.closest('.idx-group')?.dataset.group || null);
   if (b.dataset.target) focusTarget(b.dataset.target);
   else if (b.dataset.prompt) { if (b.dataset.ply) setHere(+b.dataset.ply); usePrompt(+b.dataset.prompt); toast('Esta sección aparecerá al enviar la consulta sugerida. La dejé en tu cuadro de consulta.'); }
@@ -700,10 +701,10 @@ viewport.addEventListener('wheel', e => {
   if (e.ctrlKey || Math.abs(e.deltaY) >= Math.abs(e.deltaX) && !e.shiftKey) zoomAt(view.k * Math.exp(-e.deltaY * .0015), e.clientX - r.left, e.clientY - r.top);
   else { view.x -= e.deltaX || e.deltaY; applyView(); }
 }, {passive:false});
-let draggedNode = null;
+let draggedNode = null, press = {x:0, y:0};
 viewport.addEventListener('pointerdown', e => {
   if (e.button !== 0) return;
-  draggedNode = null;
+  draggedNode = null; press = {x:e.clientX, y:e.clientY};
   const head = e.target.closest('.node-head');
   if (head && !e.target.closest('button')) return dragNode(e, head.parentElement);
   if (e.target.closest('.node,.edge-label,button')) return;
@@ -741,6 +742,7 @@ world.addEventListener('click', e => {
   const h = e.target.closest('[data-here]'); if (h) { setHere(+h.dataset.here); return toast(`Elegiste ${otherLabel(+h.dataset.here)}: «Explícame mi error aquí» se referirá a esta jugada.`); }
   if (e.target.closest('[data-goto-knight]')) return state.step ? focusTarget(state.step >= 2 ? 'e89' : 'n-end') : submit(PROMPTS[1]('caballo'), {intent:1});
   const ed = e.target.closest('[data-edge]'); if (ed) edges[+ed.dataset.edge].action();
+  if (Math.hypot(e.clientX - press.x, e.clientY - press.y) >= 4) return; // arrastre para seleccionar texto, no clic
   if (node && !e.target.closest('button,a,input,textarea,select,[role="button"]')) focusTarget(node.dataset.id, {flash:false});
 });
 world.addEventListener('focusin', e => {
