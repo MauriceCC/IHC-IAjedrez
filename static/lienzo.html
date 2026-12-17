@@ -6,7 +6,7 @@
 <link rel="icon" href="data:,">
 <title>IAjedrez — Lienzo de análisis</title>
 <script src="/static/lienzo-display.js?v=3"></script>
-<link rel="stylesheet" href="/static/lienzo.css?v=7">
+<link rel="stylesheet" href="/static/lienzo.css?v=9">
 </head>
 <body>
 <header class="topbar">
@@ -15,7 +15,7 @@
   <div class="top-actions">
     <button class="text-btn" id="tidyBtn" type="button" title="Devolver cada nodo a su sitio (O)"><span aria-hidden="true">▦</span> Ordenar</button>
     <button class="text-btn" id="displayBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="displayPanel"><span aria-hidden="true">◐</span> Visualización</button>
-    <button class="text-btn" id="helpBtn" type="button" aria-haspopup="dialog">Atajos <kbd>?</kbd></button>
+    <button class="text-btn" id="helpBtn" type="button" aria-haspopup="dialog" title="Ver los atajos (Mayús + ?)">Atajos <span class="btn-keys"><kbd>Mayús</kbd> <kbd>?</kbd></span></button>
     <a class="text-btn" href="/" title="Volver al historial de partidas">← Historial</a>
   </div>
 </header>
@@ -46,7 +46,7 @@
   </aside>
 
   <main class="stage">
-    <div class="viewport" id="viewport" tabindex="-1" aria-label="Lienzo de análisis. Arrastra el fondo, desliza dos dedos o usa W A S D para moverte; pellizca o usa la rueda para acercar.">
+    <div class="viewport" id="viewport" tabindex="-1" aria-label="Lienzo de análisis. Arrastra el fondo, desliza dos dedos o usa W A S D para moverte; pellizca o usa Ctrl y la rueda para acercar.">
       <div class="world" id="world">
         <svg class="edges" id="edges" aria-hidden="true"></svg>
       </div>
@@ -112,16 +112,17 @@
       <dt><kbd>Tab</kbd></dt><dd>Pasar de un nodo a otro (los tableros con historia se seleccionan)</dd>
       <dt><kbd>/</kbd></dt><dd>Escribir una consulta</dd>
       <dt><kbd>L</kbd></dt><dd>Abrir o cerrar la lista de jugadas</dd>
-      <dt><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dt><dd>Moverte por el lienzo (también <kbd>Mayús</kbd> + flechas)</dd>
+      <dt><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dt><dd>Moverte por el lienzo</dd>
+      <dt><kbd>Mayús</kbd> <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></dt><dd>Moverte por el lienzo con las flechas</dd>
       <dt><kbd>F</kbd></dt><dd>Ver todo el lienzo</dd>
       <dt><kbd>O</kbd></dt><dd>Ordenar los nodos del lienzo</dd>
       <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Acercar / alejar</dd>
-      <dt><kbd>?</kbd></dt><dd>Abrir esta ayuda</dd>
+      <dt><kbd>Mayús</kbd> <kbd>?</kbd></dt><dd>Abrir esta ayuda</dd>
       <dt><kbd>Esc</kbd></dt><dd>Cerrar paneles</dd>
       <dt><kbd>Mayús</kbd> <kbd>Supr</kbd></dt><dd>Reiniciar el lienzo (pide confirmación)</dd>
     </dl>
-    <p class="subtle">Con el panel táctil: desliza dos dedos para moverte y pellizca para acercar o alejar.</p>
-    <p class="subtle">Con el ratón: arrastra el fondo para moverte, gira la rueda para acercar, haz clic en un nodo para verlo de cerca y arrastra su cabecera para moverlo.</p>
+    <p class="subtle">Con el panel táctil: desliza dos dedos para moverte, sepáralos para acercar y júntalos para alejar.</p>
+    <p class="subtle">Con el ratón: arrastra el fondo o gira la rueda para moverte, usa <kbd>Ctrl</kbd> + rueda para acercar, haz clic en un nodo para verlo de cerca y arrastra su cabecera para moverlo.</p>
     <button type="button" class="primary" id="helpClose">Cerrar atajos</button>
   </div>
 </div>
@@ -138,7 +139,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="/static/lienzo-data.js?v=2"></script>
-<script src="/static/lienzo.js?v=8"></script>
+<script src="/static/lienzo.js?v=10"></script>
 <script src="/static/evaluation-bootstrap.js?v=lienzo-moderator-7"></script>
 </body>
 </html>

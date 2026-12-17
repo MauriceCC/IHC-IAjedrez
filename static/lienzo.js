@@ -513,7 +513,15 @@ const held = new Map();
 let panFrame = 0;
 function panKey(e) { return e.shiftKey && PAN_ARROWS[e.key] || PAN[e.key.toLowerCase()]; }
 function stopPan() { held.clear(); cancelAnimationFrame(panFrame); panFrame = 0; }
-function panBy(dx, dy) { view.x += dx; view.y += dy; applyView(); }
+// Al desplazar siempre queda a la vista un borde del contenido: un gesto con impulso no lo pierde.
+const KEEP = 90;
+function panBy(dx, dy) {
+  const b = contentBounds(), k = view.k;
+  const limit = (to, from, lo, hi) => Math.min(Math.max(to, Math.min(lo, from)), Math.max(hi, from));
+  view.x = b ? limit(view.x + dx, view.x, KEEP - (b.x + b.w) * k, viewport.clientWidth - KEEP - b.x * k) : view.x + dx;
+  view.y = b ? limit(view.y + dy, view.y, KEEP - (b.y + b.h) * k, viewport.clientHeight - KEEP - b.y * k) : view.y + dy;
+  applyView();
+}
 function startPan(code, dir, repeat) {
   if (reduced) { cancelAnimationFrame(anim); return panBy(dir[0] * PAN_STEP, dir[1] * PAN_STEP); }
   if (repeat) return;
@@ -532,24 +540,25 @@ function startPan(code, dir, repeat) {
 document.addEventListener('keyup', e => { if (held.delete(e.code) && !held.size) stopPan(); });
 addEventListener('blur', stopPan);
 
-/* Rueda y panel táctil llegan por el mismo evento. La rueda da pasos grandes y enteros, solo en vertical; el panel,
- * valores pequeños o en diagonal. Se decide al empezar el gesto para que no cambie a mitad. */
-let wheelGesture = {t:-Infinity, touchpad:false};
-function isTouchpad(e) {
-  const same = e.timeStamp - wheelGesture.t < 200;
-  wheelGesture.t = e.timeStamp;
-  if (!same) wheelGesture.touchpad = e.deltaMode === 0 && (e.deltaX !== 0 && !e.shiftKey || Math.abs(e.deltaY) < 50 || !Number.isInteger(e.wheelDeltaY / 120));
-  return wheelGesture.touchpad;
-}
+/* Panel táctil: deslizar dos dedos desplaza; separarlos acerca y juntarlos aleja, hacia el puntero.
+ * El navegador entrega el pellizco como «Ctrl + rueda», y deslizar es indistinguible de la rueda del ratón:
+ * por eso la rueda también desplaza y se acerca con Ctrl + rueda. */
 function onWheel(e) {
   e.preventDefault(); cancelAnimationFrame(anim);
-  const r = viewport.getBoundingClientRect(), unit = e.deltaMode ? 33 : 1, dx = e.deltaX * unit, dy = e.deltaY * unit;
-  const zoom = f => zoomAt(view.k * Math.exp(f), e.clientX - r.left, e.clientY - r.top);
-  // Pellizcar llega como Ctrl + rueda, con valores pequeños; el límite evita saltos con una rueda de verdad.
-  if (e.ctrlKey) return zoom(-Math.max(-25, Math.min(25, dy)) * .01);
-  if (isTouchpad(e)) return panBy(-dx, -dy);
-  e.shiftKey ? panBy(-(dx || dy), 0) : zoom(-dy * .0015);
+  const unit = e.deltaMode ? 33 : 1, dx = e.deltaX * unit, dy = e.deltaY * unit;
+  if (e.ctrlKey) {
+    const r = viewport.getBoundingClientRect(), f = Math.max(-.25, Math.min(.25, -dy * .015));  // el límite evita saltos con una rueda
+    return zoomAt(view.k * Math.exp(f), e.clientX - r.left, e.clientY - r.top);
+  }
+  e.shiftKey && !dx ? panBy(-dy, 0) : panBy(-dx, -dy);
 }
+// Pellizcar fuera del lienzo ampliaría la página y obligaría a recalibrar la mirada. Con la tecla Ctrl de verdad
+// pulsada se respeta el zoom del navegador.
+let ctrlDown = false;
+addEventListener('keydown', e => { ctrlDown = e.ctrlKey; }, true);
+addEventListener('keyup', e => { ctrlDown = e.ctrlKey; }, true);
+addEventListener('blur', () => { ctrlDown = false; });
+addEventListener('wheel', e => { if (e.ctrlKey && !ctrlDown) e.preventDefault(); }, {passive:false});
 const READABLE = .62;  // por debajo de este zoom el texto de los nodos no se lee
 function viewFor(r, maxK = 1, minK = .25) {
   const W = viewport.clientWidth, H = viewport.clientHeight, pad = H < 520 ? 22 : 36, low = H < 520 ? 52 : 70;  // low: franja del mensaje de la IA
@@ -753,6 +762,8 @@ document.addEventListener('keydown', e => {
   else if (e.key === '-') zoomAt(view.k / 1.2, viewport.clientWidth / 2, viewport.clientHeight / 2);
   else if (e.key === 'o' || e.key === 'O') tidy();
   else if (e.key === '?') openHelp();
+  // En teclados en español es la tecla de «?» sin Mayús: en Firefox abriría su búsqueda rápida abajo.
+  else if (e.key === "'") e.preventDefault();
 });
 
 /* ---------- Interacción con el lienzo ---------- */
