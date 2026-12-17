@@ -5,14 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <title>IAjedrez — Lienzo de análisis</title>
-<script src="/static/lienzo-display.js?v=1"></script>
-<link rel="stylesheet" href="/static/lienzo.css?v=5">
+<script src="/static/lienzo-display.js?v=3"></script>
+<link rel="stylesheet" href="/static/lienzo.css?v=7">
 </head>
 <body>
 <header class="topbar">
   <div class="brand"><span class="logo" aria-hidden="true">♞</span><h1>IAjedrez <span class="brand-sub">· Lienzo de análisis</span></h1></div>
   <div class="game-chip" id="gameChip" title="Partida analizada"></div>
   <div class="top-actions">
+    <button class="text-btn" id="tidyBtn" type="button" title="Devolver cada nodo a su sitio (O)"><span aria-hidden="true">▦</span> Ordenar</button>
     <button class="text-btn" id="displayBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="displayPanel"><span aria-hidden="true">◐</span> Visualización</button>
     <button class="text-btn" id="helpBtn" type="button" aria-haspopup="dialog">Atajos <kbd>?</kbd></button>
     <a class="text-btn" href="/" title="Volver al historial de partidas">← Historial</a>
@@ -29,7 +30,7 @@
   </fieldset>
   <label><input type="checkbox" data-flag="cvd"><span>Colores para daltonismo<small>Azul y naranja en lugar de verde y rojo.</small></span></label>
   <label><input type="checkbox" data-flag="contrast"><span>Contraste alto<small>Para baja visión, reflejos o proyector.</small></span></label>
-  <label><input type="checkbox" data-flag="big"><span>Texto grande<small>Agranda los textos y acerca más los nodos.</small></span></label>
+  <label><input type="checkbox" data-flag="big"><span>Texto grande<small>Agranda los textos de la interfaz y del lienzo.</small></span></label>
 </section>
 
 <div class="app">
@@ -112,20 +113,30 @@
       <dt><kbd>/</kbd></dt><dd>Escribir una consulta</dd>
       <dt><kbd>L</kbd></dt><dd>Abrir o cerrar la lista de jugadas</dd>
       <dt><kbd>F</kbd></dt><dd>Ver todo el lienzo</dd>
+      <dt><kbd>O</kbd></dt><dd>Ordenar los nodos del lienzo</dd>
       <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Acercar / alejar</dd>
       <dt><kbd>?</kbd></dt><dd>Abrir esta ayuda</dd>
       <dt><kbd>Esc</kbd></dt><dd>Cerrar paneles</dd>
-      <dt><kbd>Mayús</kbd> <kbd>Supr</kbd></dt><dd>Reiniciar el lienzo (se puede deshacer)</dd>
+      <dt><kbd>Mayús</kbd> <kbd>Supr</kbd></dt><dd>Reiniciar el lienzo (pide confirmación)</dd>
     </dl>
     <p class="subtle">Con el ratón: arrastra el fondo para moverte, haz clic en un nodo para acercarlo y arrastra su cabecera para moverlo.</p>
     <button type="button" class="primary" id="helpClose">Cerrar atajos</button>
   </div>
 </div>
 
+<dialog class="modal-card" id="resetDialog" aria-labelledby="resetTitle">
+  <h2 id="resetTitle">¿Reiniciar el lienzo?</h2>
+  <p>Se borrarán tus consultas y todos los nodos.</p>
+  <div class="dialog-actions">
+    <button type="button" class="secondary" id="resetCancel" autofocus>Conservar mi análisis</button>
+    <button type="button" class="danger-btn" id="resetConfirm">Borrar y reiniciar</button>
+  </div>
+</dialog>
+
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="/static/lienzo-data.js?v=2"></script>
-<script src="/static/lienzo.js?v=5"></script>
-<script src="/static/evaluation-bootstrap.js?v=lienzo-moderator-5"></script>
+<script src="/static/lienzo.js?v=7"></script>
+<script src="/static/evaluation-bootstrap.js?v=lienzo-moderator-6"></script>
 </body>
 </html>

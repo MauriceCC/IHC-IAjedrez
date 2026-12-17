@@ -24,7 +24,7 @@ function set(name, value) {
 }
 dark.addEventListener('change', apply); more.addEventListener('change', apply);
 apply();
-root.LienzoDisplay = {current, set};
+root.LienzoDisplay = {current, set, close() {}};
 
 document.addEventListener('DOMContentLoaded', () => {
   const btn = document.getElementById('displayBtn'), panel = document.getElementById('displayPanel');
@@ -34,6 +34,7 @@ document.addEventListener('DOMContentLoaded', () => {
     panel.querySelectorAll('[data-flag]').forEach(c => { c.checked = s[c.dataset.flag]; });
   };
   const toggle = open => { panel.hidden = !open; btn.setAttribute('aria-expanded', String(open)); if (open) sync(); };
+  root.LienzoDisplay.close = () => toggle(false);
   btn.addEventListener('click', () => toggle(panel.hidden));
   panel.addEventListener('change', e => e.target.name === 'theme' ? set('theme', e.target.value) : set(e.target.dataset.flag, e.target.checked));
   document.addEventListener('pointerdown', e => { if (!panel.hidden && !e.target.closest('#displayPanel,#displayBtn')) toggle(false); });

@@ -130,7 +130,10 @@ function arrowShape(uci, kind) {
   const dash = kind === 'next' ? ' stroke-dasharray=".2 .13"' : kind === 'chance' ? ' stroke-dasharray=".01 .23"' : '';
   return `<g class="a-${kind}" opacity="${kind === 'move' ? .8 : .95}"><line x1="${sx}" y1="${sy}" x2="${bx}" y2="${by}" stroke-width="${kind === 'threat' ? .22 : .15}" stroke-linecap="round"${dash}/><polygon points="${tx},${ty} ${bx + px * hw},${by + py * hw} ${bx - px * hw},${by - py * hw}"/></g>`;
 }
-function boardHTML(pos, {size = 200, arrows = [], danger = []} = {}) {
+// Con «Texto grande», las tarjetas y sus tableros crecen un poco para que quepa la letra mayor.
+const grow = () => document.documentElement.classList.contains('big') ? 1.16 : 1;
+function boardHTML(pos, {size = 200, fixed = false, arrows = [], danger = []} = {}) {
+  if (!fixed) size = Math.round(size * grow());
   const from = pos.uci ? pos.uci.slice(0, 2) : null, to = pos.uci ? pos.uci.slice(2, 4) : null;
   let checkSq = null;
   if (pos.check) checkSq = Object.keys(pos.pieces).find(s => pos.pieces[s] === (pos.turn === 'w' ? 'K' : 'k'));
@@ -181,7 +184,8 @@ function addNode(id, o) {
   const el = document.createElement('article');
   el.className = 'node' + (o.instant ? ' instant' : '');
   el.dataset.id = id;
-  el.style.cssText = `left:${o.x}px;top:${o.y}px;width:${o.w}px;animation-delay:${o.instant ? 0 : o.delay || 0}ms`;
+  const g = grow();
+  el.style.cssText = `left:${o.x * g}px;top:${o.y}px;width:${o.w * g}px;animation-delay:${o.instant ? 0 : o.delay || 0}ms`;
   if (o.navigable) { el.tabIndex = 0; el.setAttribute('aria-label', `${o.kind}: ${o.title}. Flechas izquierda y derecha para recorrer las jugadas.`); }
   el.innerHTML = `<header class="node-head"><span class="node-kind">${o.kind}</span><h3>${o.title}</h3><span class="node-tools"><button type="button" data-act="collapse" title="Contraer o expandir" aria-label="Contraer o expandir nodo" aria-expanded="true">–</button></span></header><div class="node-body">${o.body}</div>`;
   world.appendChild(el);
@@ -686,13 +690,13 @@ function activeNav() {
 document.addEventListener('keydown', e => {
   const typing = e.target.matches('input,textarea');
   if (e.key === 'Escape') {
-    if (!$('helpModal').hidden) return closeHelp();
     if (slotMenu) return closeSlotMenu();
+    if (!$('helpModal').hidden) return closeHelp();
     if (typing) { hideAc(); e.target.blur(); return; }
     if (!$('movesDrawer').hidden) return closeMoves();
     return select(null);
   }
-  if (typing || e.ctrlKey || e.metaKey || e.altKey || !$('helpModal').hidden) return;
+  if (typing || e.ctrlKey || e.metaKey || e.altKey || $('resetDialog').open || !$('helpModal').hidden) return;
   const navKey = {ArrowLeft:'prev', ArrowRight:'next', Home:'first', End:'last'}[e.key];
   if (navKey) { const n = activeNav(); if (n) { e.preventDefault(); n.act(navKey); } return; }
   if (e.key === '/') { e.preventDefault(); $('queryInput').focus(); }
@@ -700,6 +704,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'f' || e.key === 'F') fitAll();
   else if (e.key === '+' || e.key === '=') zoomAt(view.k * 1.2, viewport.clientWidth / 2, viewport.clientHeight / 2);
   else if (e.key === '-') zoomAt(view.k / 1.2, viewport.clientWidth / 2, viewport.clientHeight / 2);
+  else if (e.key === 'o' || e.key === 'O') tidy();
   else if (e.key === '?') openHelp();
 });
 
@@ -733,7 +738,7 @@ function dragNode(e, el) {
   const ox = el.offsetLeft, oy = el.offsetTop, sx = e.clientX, sy = e.clientY;
   const move = ev => {
     if (!draggedNode && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return;
-    draggedNode = el;
+    draggedNode = el; el.dataset.moved = '1';
     el.style.left = ox + (ev.clientX - sx) / view.k + 'px'; el.style.top = oy + (ev.clientY - sy) / view.k + 'px'; refresh();
   };
   const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
@@ -920,6 +925,7 @@ async function simulate(key, thinking, build, done, focus) {
   window.IHCEvaluation?.record('respuesta_visible', {id_solicitud:requestId, consulta:key.k, ply:key.ply ?? 89});
   showStatus(done);
   state.busy = false;
+  relayout();
 }
 async function submit(text, {piece, intent, ply} = {}) {
   if (state.busy) return;
@@ -987,7 +993,7 @@ function buildMoves() {
   $('moveTable').innerHTML = rows;
   const ex = {idx:0, max:P.length - 1};
   ex.render = () => {
-    host.innerHTML = boardHTML(P[ex.idx], {size:330, arrows:ex.idx ? [[P[ex.idx].uci, 'move']] : []});
+    host.innerHTML = boardHTML(P[ex.idx], {size:330, fixed:true, arrows:ex.idx ? [[P[ex.idx].uci, 'move']] : []});
     document.querySelectorAll('#moveTable .mv').forEach(b => { const on = +b.dataset.ply === ex.idx; b.classList.toggle('cur', on); b.setAttribute('aria-current', String(on)); });
     const cur = document.querySelector(`#moveTable .mv[data-ply="${ex.idx}"]`); if (cur) cur.scrollIntoView({block:'nearest'});
   };
@@ -1006,12 +1012,12 @@ function closeMoves() { $('movesDrawer').hidden = true; $('movesBtn').classList.
 function toggleMoves() { $('movesDrawer').hidden ? openMoves() : closeMoves(); }
 $('movesBtn').onclick = toggleMoves;
 $('movesClose').onclick = closeMoves;
-
-/* ---------- Varios ---------- */
 function openHelp() { $('helpModal').hidden = false; $('helpClose').focus(); }
 function closeHelp() { $('helpModal').hidden = true; }
 $('helpBtn').onclick = openHelp; $('helpClose').onclick = closeHelp;
 $('helpModal').addEventListener('click', e => { if (e.target === $('helpModal')) closeHelp(); });
+
+/* ---------- Varios ---------- */
 let toastTimer = 0;
 function toast(msg, action = null) {
   const t = $('toast'); t.textContent = msg; t.hidden = false;
@@ -1036,12 +1042,12 @@ function clearCanvas() {
 function resetSimulation() {
   if (state.busy) return false;
   cancelAnimationFrame(anim);
-  closeMoves(); closeHelp(); closeSlotMenu(); hideAc(); $('toast').hidden = true;
+  closeMoves(); closeHelp(); window.LienzoDisplay.close(); closeSlotMenu(); hideAc(); $('toast').hidden = true;
   input.value = ''; state.piece = 'caballo'; navs.get('explorer').go(0);
   clearCanvas(); localStorage.removeItem(STORE);
   return true;
 }
-// Reiniciar lienzo: Mayús+Supr, igual que en el análisis anterior. Ctrl+Alt+R sigue valiendo donde
+// Reiniciar lienzo (con confirmación): Mayús+Supr, igual que en el análisis anterior. Ctrl+Alt+R sigue valiendo donde
 // ningún programa la reserve (NVIDIA Overlay lo hace y la tecla no llega al navegador).
 document.addEventListener('keydown', e => {
   const shiftDel = e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && e.code === 'Delete';
@@ -1050,12 +1056,74 @@ document.addEventListener('keydown', e => {
   if (shiftDel && e.target.matches?.('input,textarea') && e.target.value) return;  // ahí es «cortar»
   e.preventDefault();
   if (e.repeat) return;
+  if ($('resetDialog').open) return;
   if (state.busy) return toast('Espera a que termine la respuesta para reiniciar.');
-  const had = state.log.length, before = JSON.stringify(snapshotState());
-  resetSimulation();
-  window.IHCEvaluation?.record('simulacion_reiniciada', {});
-  toast(had ? 'Lienzo reiniciado.' : 'El lienzo ya está vacío.', had ? {label:'Deshacer', run:() => { resetSimulation(); restore(JSON.parse(before)); save(); window.IHCEvaluation?.record('reinicio_deshecho', {}); }} : null);
+  if (!state.log.length) { resetSimulation(); return toast('El lienzo ya está vacío.'); }
+  $('resetDialog').showModal();
 });
+$('resetCancel').onclick = () => $('resetDialog').close();
+$('resetConfirm').onclick = () => {
+  $('resetDialog').close();
+  const before = JSON.stringify(snapshotState());
+  if (!resetSimulation()) return;
+  window.IHCEvaluation?.record('simulacion_reiniciada', {});
+  toast('Lienzo reiniciado.', {label:'Deshacer', run:() => { resetSimulation(); restore(JSON.parse(before)); save(); window.IHCEvaluation?.record('reinicio_deshecho', {}); }});
+};
+// Vuelve a colocar todos los nodos en su sitio original y conserva jugada, selección y nodos contraídos.
+// Devuelve cómo estaban antes.
+function rebuild() {
+  cancelAnimationFrame(anim);
+  const old = [...nodes.values()].map(n => ({id:n.id, moved:n.el.dataset.moved, ...rectOf(n.el), collapsed:n.el.classList.contains('collapsed'), idx:navs.get(n.id)?.idx}));
+  const saved = JSON.parse(JSON.stringify(snapshotState())), {selected, lastNav} = state, group = indexGroup, status = $('aiStatus').hidden;
+  clearCanvas(); restore(saved);
+  old.forEach(o => {
+    if (o.collapsed) nodes.get(o.id).el.querySelector('[data-act=collapse]').click();
+    if (o.idx != null) navs.get(o.id).go(o.idx);
+  });
+  select(selected); state.lastNav = lastNav; selectIndexGroup(group); $('aiStatus').hidden = status;
+  return old;
+}
+function placeAt(o, ratio = 1) {
+  const el = nodes.get(o.id)?.el; if (!el) return;
+  if (o.moved) el.dataset.moved = '1';
+  el.style.left = o.x * ratio + 'px'; el.style.top = o.y + 'px';
+}
+// Ordenar: deshace los movimientos a mano y muestra todo el lienzo.
+function tidy() {
+  if (state.busy) return toast('Espera a que termine la respuesta para ordenar.');
+  if (!state.log.length) return toast('Todavía no hay nodos que ordenar.');
+  const before = {...view}, g = grow(), old = rebuild();
+  if (old.every(o => { const r = rectOf(nodes.get(o.id).el); return Math.abs(r.x - o.x) < 2 && Math.abs(r.y - o.y) < 2; })) {
+    Object.assign(view, before); applyView();
+    return toast('Los nodos ya están ordenados.');
+  }
+  fitAll(false); refresh();
+  window.IHCEvaluation?.record('lienzo_ordenado', {});
+  toast('Nodos ordenados.', {label:'Deshacer', run:() => {
+    if (state.busy) return toast('Espera a que termine la respuesta para deshacer.');
+    cancelAnimationFrame(anim);
+    old.forEach(o => placeAt(o, grow() / g));
+    Object.assign(view, before); updateFrames(); applyView(); refresh();
+    window.IHCEvaluation?.record('orden_deshecho', {});
+  }});
+}
+$('tidyBtn').onclick = tidy;
+// Al cambiar «Texto grande» se rehacen los nodos sin perder lo que se estaba mirando ni lo movido a mano.
+let laidOut = grow();
+function relayout() {
+  const g = grow();
+  if (g === laidOut || state.busy) return;  // con una respuesta en curso se rehace al terminar
+  const ratio = g / laidOut;
+  laidOut = g;
+  if (!state.log.length) return;
+  const cx = viewport.clientWidth / 2, cy = viewport.clientHeight / 2, {x, y, k} = view;
+  const old = rebuild(), far = r => Math.hypot((r.x + r.w / 2) * k + x - cx, (r.y + r.h / 2) * k + y - cy);
+  old.filter(o => o.moved).forEach(o => placeAt(o, ratio));
+  const near = old.reduce((a, b) => far(b) < far(a) ? b : a).id;
+  const r = rectOf(nodes.get(near).el), zoom = g > 1 ? Math.max(k, .85) : k;
+  Object.assign(view, {k:zoom, x:cx - (r.x + r.w / 2) * zoom, y:cy - (r.y + r.h / 2) * zoom});
+  updateFrames(); applyView();
+}
 function restore(saved) {
   state.piece = saved.piece || 'caballo'; state.queries = saved.queries || {};
   const log = saved.log || Array.from({length:saved.step || 0}, (_, i) => ({k:i + 1}));  // formato anterior
@@ -1079,5 +1147,5 @@ try { savedState = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e
 try { restore(savedState || {}); }
 catch (err) { console.warn('No se pudo restaurar el lienzo', err); clearCanvas(); }
 // Cambiar el tamaño del texto o el contraste altera las medidas del pie y de los nodos.
-addEventListener('lienzo:display', () => { syncFooter(); refresh(); });
+addEventListener('lienzo:display', () => { relayout(); syncFooter(); refresh(); });
 })();

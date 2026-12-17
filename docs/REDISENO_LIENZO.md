@@ -63,7 +63,7 @@ Alternativa 1, Alternativa 2 y Comparar alternativas.
 | Atributos semánticos (Palette) | Etiquetas en los nodos: pieza, jugada y motivo (p. ej. «Casilla controlada»). |
 | Template con huecos variables | Consulta 1 con el hueco de la pieza sugerido por la IA. |
 | Trazabilidad a varias escalas (D3) | Índice (cronológico), vista general (espacial) y nodos contraíbles (–). |
-| Historias no lineales reutilizables (D4) | El lienzo se conserva en `localStorage` (`iajedrez:lienzo:v1`); el atajo Mayús+Supr lo borra y se puede deshacer. |
+| Historias no lineales reutilizables (D4) | El lienzo se conserva en `localStorage` (`iajedrez:lienzo:v1`); el atajo Mayús+Supr lo borra (pide confirmación y se puede deshacer). |
 
 ## Reglas de diseño aplicadas
 
@@ -81,6 +81,11 @@ Basadas en los resúmenes de `docs/sumup`. `tests/test_lienzo_design.js` protege
 | 8 | Hecho, pendiente y progreso | ✓ en lo hecho, borde discontinuo en lo bloqueado (al pulsarlo explica qué falta) y «1 de 3» mientras responde. |
 | 9 | Reconocer, no recordar | Leyenda de flechas en cada tablero de análisis, solo con lo que aparece en él. |
 
+### Ordenar
+
+El botón **▦ Ordenar** (o la tecla O) devuelve a su sitio los nodos movidos a mano y muestra todo el lienzo. Conserva
+la jugada de cada tablero, la selección y los nodos contraídos, y ofrece «Deshacer».
+
 ### Modos de visualización
 
 Botón **◐ Visualización** (`static/lienzo-display.js`); se combinan entre sí y se recuerdan en el navegador.
@@ -90,7 +95,7 @@ Botón **◐ Visualización** (`static/lienzo-display.js`); se combinan entre s�
 | Tema: como el sistema, claro, oscuro | Poca luz, preferencia | En oscuro los colores con significado se aclaran: nada de rojo, azul o violeta oscuros sobre fondo oscuro. |
 | Colores para daltonismo | Deuteranopía, protanopía | Azul = bien, naranja = error; nunca rojo contra verde. |
 | Contraste alto | Baja visión, reflejos, proyector | Texto principal 7:1 o más y bordes marcados. Se activa solo si el sistema lo pide. |
-| Texto grande | Baja visión | Interfaz un 20 % mayor y nodos más cercanos. |
+| Texto grande | Baja visión | Textos un 20 % mayores en la interfaz y un 25 % en el lienzo; las tarjetas se ensanchan para que quepan. |
 
 Sin activar nada, ningún dato depende solo del color: los errores llevan «!», las imprecisiones ▲ y lo correcto ✓;
 la amenaza es una flecha más gruesa, la siguiente jugada va a rayas y la oportunidad a puntos. También se respeta el
@@ -99,4 +104,4 @@ contraste forzado de Windows.
 ## Atajos
 
 ← → Inicio Fin (tablero seleccionado o lista de jugadas) · Tab (pasar entre nodos) · / (escribir) · L (lista) · F (ver todo) ·
-+ − (zoom) · ? (ayuda) · Esc (cerrar) · Mayús+Supr (reiniciar el lienzo).
++ − (zoom) · ? (ayuda), O (ordenar) · Esc (cerrar) · Mayús+Supr (reiniciar el lienzo).

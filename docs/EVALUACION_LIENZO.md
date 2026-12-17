@@ -37,14 +37,14 @@ abrir el panel en ese equipo.
 | Y | Registrar una ayuda durante la tarea |
 | P | Pausar/reanudar manualmente |
 
-**Mayús+Supr** reinicia el lienzo, también sin `?evaluation=1`. Muestra un aviso con
-**Deshacer** durante 12 segundos; no borra las evaluaciones guardadas ni detiene una
+**Mayús+Supr** reinicia el lienzo, también sin `?evaluation=1`. Pide confirmación y después
+ofrece **Deshacer** durante 12 segundos; no borra las evaluaciones guardadas ni detiene una
 tarea en curso. Ctrl+Alt+R también vale, salvo que otro programa la reserve (NVIDIA
 Overlay lo hace). El reinicio y el «Deshacer» quedan registrados en la sesión.
 
 **Visualización** (◐): el tema sigue al sistema operativo. Antes de cada sesión elige
 «Claro» u «Oscuro» para que todos los participantes vean lo mismo; los cambios quedan
-registrados como `visualizacion_cambiada` y los mapas conservan el aspecto visto.
+registrados como `visualizacion_cambiada` (y «Ordenar», como `lienzo_ordenado`) y los mapas conservan el aspecto visto.
 
 Primero **E**, después la calificación. El tiempo que tardes en calificar no se
 suma a la tarea. No hay notificaciones, cronómetros ni puntos visibles durante

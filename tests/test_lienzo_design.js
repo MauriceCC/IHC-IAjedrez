@@ -57,3 +57,11 @@ test('las consultas bloqueadas se pueden pulsar para saber qué falta', () => {
 test('los textos no dependen del color para señalar una flecha', () => {
   assert.doesNotMatch(js, /flecha (naranja|verde|roja|azul)/);
 });
+
+test('«Texto grande» alcanza a los textos del lienzo', () => {
+  for (const rule of ['.note{', '.step-text{', '.node-head h3{', '.badge{', '.tag{', '.lesson{', '.legend{', 'table.summary{', '.edge-label{', '.frame-title{']) {
+    const line = css.split('\n').find(l => l.startsWith(rule));
+    assert.match(line, /font-size:calc\([\d.]+px\*var\(--fn\)\)/, rule);
+  }
+  assert.ok(+palette(['big']).fn >= 1.2);
+});
